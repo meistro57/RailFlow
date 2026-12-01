@@ -19,6 +19,9 @@ Answer a short questionnaire about the job (a stoop, deck, stair, ramp…), watc
 
 Runs entirely on your own machine or your shop's network. No cloud, no subscription, no data leaving the building.
 
+<img width="2274" height="1698" alt="image" src="https://github.com/user-attachments/assets/18d3516f-2a5c-44ba-b9ad-56fb1d3df327" />
+
+
 ---
 
 ## What It Is
