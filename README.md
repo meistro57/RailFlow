@@ -110,33 +110,33 @@ Other machines on the network use the **LAN** address it prints, e.g. `http://19
 
 > First run: Windows SmartScreen may warn about an unsigned program (**More info → Run anyway**), and the firewall may ask to allow network access — allow it on private networks if you want the rest of the shop to connect.
 
-### WSL / Linux / Mac — build from source
+### WSL / Linux / Mac — no build needed (this repo is a static web app)
 
-Needs Go 1.22 or newer.
+The current repo is the browser app only (no Go binary yet). Serve the **repo root** — the code is at the top level, there is **no `web/` subfolder** — with the included helper:
 
 ```bash
 cd railflow
-./run.sh                      # builds and starts on :8090
+./run.sh                       # starts on :8090, auto-picks a free port if 8090 is busy
+#  or
+python3 serve.py               # same, defaults to 127.0.0.1:8090
+python3 serve.py --port 8080 --host 0.0.0.0    # custom port / listen on LAN
 ```
 
-or by hand:
+It prints the address, e.g. `http://localhost:8090/`. Other machines on the LAN can open the host's address (serve with `--host 0.0.0.0` to let them connect).
+
+### No server handy
+
+Serve the repo root with any static web server (this is correct — the app lives at the root, not under `web/`):
 
 ```bash
-go build -o railflow .
-./railflow
+python3 -m http.server 8090
 ```
 
-### No server at all
-
-Serve the `web/` folder with any static web server:
-
-```bash
-python -m http.server -d web 8090
-```
+If 8090 is already taken, pick another port, e.g. `python3 -m http.server 8091`.
 
 Bids and the library then save in that browser only. Use **File → Export bid** to move work between machines.
 
-> Opening `web/index.html` by double-clicking it won't work — browsers block the app's modules from `file://`. Use one of the options above.
+> Opening `index.html` by double-clicking it won't work — browsers block the app's modules from `file://`. Always serve it over HTTP (any option above).
 
 ### Server options
 
