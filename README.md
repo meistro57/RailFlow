@@ -1,3 +1,16 @@
+<p align="center">
+  <img src="docs/railflow-banner.svg" alt="RailFlow — Design / Estimate / Fabricate" width="100%">
+</p>
+
+<p align="center">
+  <img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-333333?style=flat-square&amp;logo=threedotjs">
+  <img alt="Local first" src="https://img.shields.io/badge/Local-first-ef762d?style=flat-square">
+  <img alt="Testing" src="https://img.shields.io/badge/Fuzz%20suite-1500%20cases-526d82?style=flat-square">
+</p>
+
+<p align="center"><strong>From the first measurement to the customer proposal.</strong></p>
+
 # RailFlow Estimator
 
 **Design residential railings in 3D and price them — built for estimators, not CAD jockeys.**
