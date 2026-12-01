@@ -44,7 +44,7 @@ export function newProject(lib, template = 'stoop') {
     layout: { template, mode: 'template', params: { [template]: { ...t.defaults } }, custom: null },
     system: {
       style: 'picket', material: 'steel',
-      guardHeight: CODE_BASES.IRC2021.guardHeight, stairGuardHeight: 36, bottomGap: 3.5,
+      guardHeight: CODE_BASES.IRC2021.guardHeight, stairGuardHeight: CODE_BASES.IRC2021.stairGuardHeight, bottomGap: 3.5,
       gap: sd.gap, cableSpacing: 3,
       post: sd.post, postSpacing: sd.spacing, top: sd.top, bottom: sd.bottom, infill: sd.infill, postTops: 'under',
       orn: { collars: true, basketEvery: 3, scrolls: 2, finials: true },
