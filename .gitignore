@@ -1,8 +1,0 @@
-# build output
-/railflow
-/railflow.exe
-# server data (bids, shared library)
-/data/
-*.tmp
-# node
-node_modules/
