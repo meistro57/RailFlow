@@ -4,7 +4,7 @@
 // Everything is in inches, plan coordinates [x, y, z] (z = elevation).
 
 import { legPoints } from './templates.js';
-import { BASE_PLATES, isRound } from './data/sections.js';
+import { BASE_PLATES, isRound, STYLE_DEFAULTS } from './data/sections.js';
 
 const RAD = Math.PI / 180;
 
@@ -27,13 +27,25 @@ export function buildModel(project, lib, layout) {
   const sys = project.system;
   const secMap = Object.fromEntries(lib.sections.map((s) => [s.key, s]));
   const S = (k) => (k && k !== 'none' ? secMap[k] || null : null);
+  // A bid can point at a size that was later deleted or renamed in the library.
+  // Never drop it silently: fall back to the style's default size and report it.
+  const missing = [];
+  const need = (k, role, fallback) => {
+    if (!k || k === 'none') return null;
+    if (secMap[k]) return secMap[k];
+    const fb = S(fallback);
+    missing.push({ role, key: k, used: fb ? fb.name : null });
+    return fb;
+  };
   const style = sys.style;
   const frameless = style === 'frameless';
-  const post = frameless ? null : S(sys.post);
-  const top = frameless ? null : S(sys.top);
-  const bottom = ['picket', 'ornamental', 'mesh'].includes(style) ? S(sys.bottom) : (style === 'horizontal' ? S(sys.bottom) : null);
-  const infill = S(sys.infill);
-  const hrSec = S(sys.handrail.section) || S('P1.5STD');
+  const dflt = STYLE_DEFAULTS[style] || STYLE_DEFAULTS.picket;
+  const post = frameless ? null : need(sys.post, 'Post', dflt.post);
+  const top = frameless ? null : need(sys.top, 'Top rail', dflt.top);
+  const bottom = ['picket', 'ornamental', 'mesh', 'horizontal'].includes(style) ? need(sys.bottom, 'Bottom rail', dflt.bottom) : null;
+  const infill = ['picket', 'ornamental', 'horizontal', 'cable'].includes(style) ? need(sys.infill, 'Infill', dflt.infill) : S(sys.infill);
+  const hrSec = need(sys.handrail.section, 'Handrail', 'P1.5STD') || S('P1.5STD');
+  const gateFrame = (project.gates || []).length ? need(sys.gateFrame, 'Gate frame', 'MT1.5x1.5x11') : S(sys.gateFrame);
   const plate = BASE_PLATES.find((p) => p.key === sys.plate) || BASE_PLATES[2];
   const postW = post ? post.a : 0, postD = post ? post.b : 0;
   const postAbove = sys.postTops === 'above';
@@ -337,7 +349,7 @@ export function buildModel(project, lib, layout) {
 
       function emitGate(gs, a, b) {
         const g = gs.g;
-        const fr = S(sys.gateFrame) || S('MT1.5x1.5x11');
+        const fr = gateFrame || S('MT1.5x1.5x11');
         const c0 = a.s + postW / 2 + 0.5, c1 = b.s - postW / 2 - 0.5, Wc = c1 - c0;
         const zb = 2, zt = H - 0.5;
         const fw = fr.a;
@@ -430,6 +442,9 @@ export function buildModel(project, lib, layout) {
     });
   }
   delete out._hrOnLeg;
+  out.missing = missing;
+  out.sections = { post, top, bottom, infill, handrail: hrSec };
+  for (const m of missing) out.warnings.push(`${m.role} size "${m.key}" is not in the library — ${m.used ? `using ${m.used}` : 'not priced'}.`);
 
   function hrInfo(i, H, topSec) {
     const sep = sys.handrail.mode === 'all' || sys.handrail.mode === 'stairs';

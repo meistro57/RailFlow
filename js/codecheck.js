@@ -63,39 +63,44 @@ export function codeCheck(project, lib, model) {
     else if (s > C.rampMaxSlope + 1e-4) add('warn', 'Ramp steeper than 1:12', `${(s * 100).toFixed(1)}% — only allowed where 1:12 is not feasible.`);
   }
 
+  // ---- library references ----
+  for (const m of model.missing || []) {
+    add('fail', `${m.role} size missing from the library`, `"${m.key}" was deleted or renamed. ${m.used ? `Priced and drawn as ${m.used} until you pick a size in Members.` : 'It is not being priced — pick a size in Members.'}`, 'Library');
+  }
+
   // ---- structural screening ----
-  const P = C.concentratedLb, w = C.uniformPlf / 12;
-  const post = secMap[sys.post], top = secMap[sys.top];
+  // Loads: IRC 2021 Table R301.5 / IBC 2021 1607.9 — 200 lb concentrated load in any
+  // direction at any point along the top; IBC adds 50 plf along the top.
+  const P = C.concentratedLb, wPlf = C.uniformPlf || 0, w = wPlf / 12; // w in lb/in
+  const post = model.sections?.post || secMap[sys.post], top = model.sections?.top || secMap[sys.top];
   const mat = sys.material;
+  const spacing = Math.max(0, ...legs.map((l) => l.maxBay || 0)); // widest post spacing, in
   const ratio = (M, sec) => { const S = sectionModulus(sec); if (!(S > 0)) return null; return (M / S) / (0.6 * yieldKsi(sec, mat) * 1000); };
   const verdict = (r) => (r == null ? 'info' : r <= 0.9 ? 'ok' : r <= 1.0 ? 'warn' : 'fail');
   if (sys.style !== 'frameless' && post) {
-    // Screening model (deliberately conservative, see below): each post is
-    // treated as a FREE CANTILEVER carrying the full 200 lb concentrated load
-    // at the top with lever arm = post height. This is a correct upper bound
-    // for END/CORNER posts (which do take the rail reaction); for INTERMEDIATE
-    // posts in a continuous top-rail run it is pessimistic, because the rail
-    // distributes load into adjacent bays and restrains the post. It will not
-    // under-size, but may flag runs that a shared design would carry — a fabric
-    // usually sizes end posts from the rail reactions, not P x full height.
-    // This is a screening pass, not engineering design; review with the AHJ.
+    // Each post is screened as a cantilever from its base with the governing top
+    // load at the top: max(200 lb, 50 plf x post spacing under IBC). The 200 lb
+    // can land directly over any post, so this is the usual guard-post check, not
+    // an over-conservative one. A continuous top rail can share some load with the
+    // neighbouring posts; we ignore that on purpose. Base plate, anchors and the
+    // substrate are not checked. Screening only — confirm with the AHJ / engineer.
     const Hmax = Math.max(...legs.filter((l) => l.guard && !l.wallRail).map((l) => l.H), sys.handrail.height);
     const arm = Hmax + (sys.mounting === 'side-fascia' ? 10 : 0);
-    const r = ratio(P * arm, post);
-    add(verdict(r), `Post bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${post.name} cantilevered ${inch(arm)} under ${P} lb at the top (0.6·Fy allowable).`, 'Structure (screening)');
+    const Ppost = Math.max(P, wPlf * spacing / 12);
+    const r = ratio(Ppost * arm, post);
+    add(verdict(r), `Post bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${post.name} cantilevered ${inch(arm)} under ${Math.round(Ppost)} lb at the top${Ppost > P ? ` (${wPlf} plf × ${inch(spacing)} spacing)` : ''} (0.6·Fy allowable).`, 'Structure (screening)');
   }
   if (top && sys.style !== 'frameless') {
-    const span = Math.max(...legs.map((l) => l.maxBay || 0));
-    if (span > 0) {
-      const M = Math.max(P * span / 4, w * span * span / 8);
+    if (spacing > 0) {
+      const M = Math.max(P * spacing / 4, w * spacing * spacing / 8);
       const r = ratio(M, top);
-      add(verdict(r), `Top rail bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${top.name} spanning ${inch(span)} between posts.`, 'Structure (screening)');
+      add(verdict(r), `Top rail bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${top.name} spanning ${inch(spacing)} between posts.`, 'Structure (screening)');
     }
   }
-  const hr = secMap[sys.handrail.section];
+  const hr = model.sections?.handrail || secMap[sys.handrail.section];
   if (hr && (sys.handrail.mode !== 'none' || legs.some((l) => l.wallRail))) {
     const span = Math.max(sys.handrail.bracketSpacing || 48, ...legs.filter((l) => l.hr?.separate && l.kind !== 'level').map((l) => l.maxBay || 0));
-    const r = ratio(P * span / 4, hr);
+    const r = ratio(Math.max(P * span / 4, w * span * span / 8), hr);
     add(verdict(r), `Handrail bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${hr.name} spanning ${inch(span)} between brackets.`, 'Structure (screening)');
   }
   if (sys.style === 'cable') {
