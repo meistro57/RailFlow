@@ -6,7 +6,7 @@
   <img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-333333?style=flat-square&amp;logo=threedotjs">
   <img alt="Local first" src="https://img.shields.io/badge/Local-first-ef762d?style=flat-square">
-  <img alt="Testing" src="https://img.shields.io/badge/Fuzz%20suite-1500%20cases-526d82?style=flat-square">
+  <img alt="Testing" src="https://img.shields.io/badge/tests-13%20cases%20(node%3Atest)-526d82?style=flat-square">
 </p>
 
 <p align="center"><strong>From the first measurement to the customer proposal.</strong></p>
@@ -440,3 +440,18 @@ Both need only Node — no installs.
 ## License
 
 Your code. Bundled: Three.js (MIT, `web/vendor/three/LICENSE`) and the Barlow typeface (SIL Open Font License, `web/fonts/OFL-LICENSE.txt`).
+
+## Tests
+
+Zero-dependency test suite using Node's built-in `node:test` runner (no packages to install):
+
+```bash
+npm test          # or: node --test test/*.test.mjs
+```
+
+What's covered (13 cases):
+- `test/sections.test.mjs` — computed section weights vs published AISC/ASME values (±6%), material-density scaling, section modulus sanity.
+- `test/units.test.mjs` — feet-inch parsing (all documented input forms incl. `12-6`) and formatting round-trips.
+- `test/estimate.test.mjs` — every built-in template produces a positive, finite estimate; stoop baseline (~$5.6k); per-LF math; code-screening runs without false failures.
+
+The harness is live — it caught a real regression in `parseLen` (the documented `12-6` input form) during setup. The badge above shows the current passing count; update it when you add tests.

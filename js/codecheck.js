@@ -70,6 +70,15 @@ export function codeCheck(project, lib, model) {
   const ratio = (M, sec) => { const S = sectionModulus(sec); if (!(S > 0)) return null; return (M / S) / (0.6 * yieldKsi(sec, mat) * 1000); };
   const verdict = (r) => (r == null ? 'info' : r <= 0.9 ? 'ok' : r <= 1.0 ? 'warn' : 'fail');
   if (sys.style !== 'frameless' && post) {
+    // Screening model (deliberately conservative, see below): each post is
+    // treated as a FREE CANTILEVER carrying the full 200 lb concentrated load
+    // at the top with lever arm = post height. This is a correct upper bound
+    // for END/CORNER posts (which do take the rail reaction); for INTERMEDIATE
+    // posts in a continuous top-rail run it is pessimistic, because the rail
+    // distributes load into adjacent bays and restrains the post. It will not
+    // under-size, but may flag runs that a shared design would carry — a fabric
+    // usually sizes end posts from the rail reactions, not P x full height.
+    // This is a screening pass, not engineering design; review with the AHJ.
     const Hmax = Math.max(...legs.filter((l) => l.guard && !l.wallRail).map((l) => l.H), sys.handrail.height);
     const arm = Hmax + (sys.mounting === 'side-fascia' ? 10 : 0);
     const r = ratio(P * arm, post);
