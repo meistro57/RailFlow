@@ -31,12 +31,12 @@ export function parseLen(str) {
   let feet = 0, rest = s;
   const fi = s.indexOf("'");
   if (fi >= 0) { feet = parseFloat(s.slice(0, fi)); rest = s.slice(fi + 1); if (isNaN(feet)) return NaN; }
-  // Documented '12-6' feet-inch form (README): 12-6 = 12' 6", 12-6 1/2 = 12' 6 1/2".
-  // Only applies when there was NO ' marker (so '12\'+6' style isn't double-counted)
-  // and the dash separates a whole number of feet from inches. '6-1/2' (whole
-  // inches + fraction, no feet) must keep parsing as inches below.
+  // Documented '12-6' feet-inch form (README): 12-6 = 12' 6"; also 12-6", 12-6 1/2
+  // and the shop-drawing 12-6-1/2. Only applies when there was NO ' marker (so
+  // 12'-6 isn't double-counted) and the dash separates whole feet from inches.
+  // '6-1/2' (whole inches + fraction, no feet) must keep parsing as inches below.
   if (fi < 0) {
-    const fi2 = rest.match(/^(\d+(?:\.\d+)?)-(\d+)(?:\s+(\d+)\/(\d+))?$/);
+    const fi2 = rest.replace(/"\s*$/, '').match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(?:[\s-]+(\d+)\/(\d+))?$/);
     if (fi2) {
       feet = parseFloat(fi2[1]);
       const whole = +fi2[2] + (fi2[3] ? +fi2[3] / +fi2[4] : 0);
