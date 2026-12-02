@@ -6,7 +6,7 @@
   <img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-333333?style=flat-square&amp;logo=threedotjs">
   <img alt="Local first" src="https://img.shields.io/badge/Local-first-ef762d?style=flat-square">
-  <img alt="Testing" src="https://img.shields.io/badge/tests-13%20cases%20(node%3Atest)-526d82?style=flat-square">
+  <img alt="Testing" src="https://img.shields.io/badge/tests-19%20%2B%201500--run%20fuzz-526d82?style=flat-square">
 </p>
 
 <p align="center"><strong>From the first measurement to the customer proposal.</strong></p>
@@ -34,7 +34,7 @@ A locally hosted web app with three panes:
 
 Every answer rebuilds the model and the price instantly. Type a dimension, the stair grows, the picket count changes, the total moves.
 
-It ships as a single Go program with the web app baked inside. Run it on one machine and every estimator on the LAN opens the same bids and the same price library from their browser.
+It's a static web app — serve the folder and it runs, saving bids in your browser. Add the optional single-file Go server and every estimator on the LAN opens the same bids and the same price library from their browser.
 
 ## Why It Exists
 
@@ -100,52 +100,53 @@ Big-box deck designers are built to sell lumber, not to price a steel stoop rail
 
 ## Quick Start
 
-### Windows (fastest)
+There are two ways to run it. Both serve the app from the repo root and pick the next free port if 8090 is taken.
 
-1. Unzip anywhere, e.g. `C:\RailFlow`
-2. Double-click **`railflow.exe`** (or `run.bat`)
-3. Open the address it prints — **http://localhost:8090**
+| | Shop server (Go) | Static (Python) |
+|---|---|---|
+| Needs | Go 1.22+ to build once | Python 3.7+ |
+| Bids & library | Shared by everyone on the LAN, saved as JSON in `data/` | Saved in each browser |
+| Start | `run.bat` / `./run.sh` with Go installed | `python serve.py` (or `run.bat` / `./run.sh` without Go) |
 
-Other machines on the network use the **LAN** address it prints, e.g. `http://192.168.1.50:8090`.
+### Windows
 
-> First run: Windows SmartScreen may warn about an unsigned program (**More info → Run anyway**), and the firewall may ask to allow network access — allow it on private networks if you want the rest of the shop to connect.
-
-### WSL / Linux / Mac — no build needed (this repo is a static web app)
-
-The current repo is the browser app only (no Go binary yet). Serve the **repo root** — the code is at the top level, there is **no `web/` subfolder** — with the included helper:
-
-```bash
-cd railflow
-./run.sh                       # starts on :8090, auto-picks a free port if 8090 is busy
-#  or
-python3 serve.py               # same, defaults to 127.0.0.1:8090
-python3 serve.py --port 8080 --host 0.0.0.0    # custom port / listen on LAN
+```bat
+run.bat
 ```
 
-It prints the address, e.g. `http://localhost:8090/`. Other machines on the LAN can open the host's address (serve with `--host 0.0.0.0` to let them connect).
+With Go installed it builds **`railflow.exe`** and starts it; without Go it falls back to `serve.py`. Open the address it prints — **http://localhost:8090**. Other machines use the **LAN** address it prints, e.g. `http://192.168.1.50:8090`.
 
-### No server handy
+`railflow.exe` is one self-contained file with the app embedded — copy it to the shop PC that should host the bids and double-click it there. (It isn't committed to the repo; build it with `go build -o railflow.exe .`)
 
-Serve the repo root with any static web server (this is correct — the app lives at the root, not under `web/`):
+> First run: Windows SmartScreen may warn about an unsigned program (**More info → Run anyway**), and the firewall may ask to allow network access — allow it on private networks if the rest of the shop should connect.
+
+### WSL / Linux / Mac
 
 ```bash
-python3 -m http.server 8090
+./run.sh                          # Go installed: builds + runs the shop server
+RAILFLOW_STATIC=1 ./run.sh        # force the static Python server
 ```
 
-If 8090 is already taken, pick another port, e.g. `python3 -m http.server 8091`.
+or directly:
 
-Bids and the library then save in that browser only. Use **File → Export bid** to move work between machines.
-
-> Opening `index.html` by double-clicking it won't work — browsers block the app's modules from `file://`. Always serve it over HTTP (any option above).
+```bash
+go build -o railflow . && ./railflow      # shop server
+python3 serve.py                          # static, this machine only (127.0.0.1)
+python3 serve.py --host 0.0.0.0           # static, shared on the LAN
+```
 
 ### Server options
 
 ```bash
-railflow -addr :9000                 # different port
+railflow -addr :9000                 # pick the port (no auto-advance when you set it)
 railflow -addr 127.0.0.1:8090        # this machine only, not the LAN
 railflow -data D:\RailFlowData       # keep bids somewhere else (a backed-up drive, say)
-railflow -dev                        # serve ./web from disk — edit the JS without rebuilding
+railflow -dev                        # serve the app files from disk — edit JS without rebuilding
 ```
+
+Both servers only serve the app's own files (`index.html`, `css/`, `js/`, `vendor/`, `fonts/`) — never `.git`, `data/` or the source around them.
+
+> Opening `index.html` by double-clicking won't work — browsers block the app's modules from `file://`. Plain `python -m http.server` works too, but on some Windows machines it serves `.js` with the wrong type and the page stays blank; `serve.py` pins the types.
 
 ---
 
@@ -311,7 +312,7 @@ Total            = subtotal + contingency + profit
 | Ramp max slope | 1:12 (1:8 where 1:12 isn't feasible) | 1:12 |
 | Guard load | 200 lb concentrated | 200 lb + 50 plf |
 
-Bending screens use elastic section modulus against 0.6·Fy, with the guard load at the top of the post (plus 10" for side mount) and at mid-span of the top rail and handrail.
+Bending screens use elastic section modulus against 0.6·Fy. Posts are checked as cantilevers with the governing load at the top — 200 lb, or under IBC 50 plf × post spacing when that is larger — plus 10" of arm for side mount. Top rail and handrail are checked at mid-span under the same loads.
 
 **It isn't** an engineering design. Anchorage, the substrate, welds, base plates, glass, and connections aren't checked. Many jurisdictions amend these codes — Chicago, for one, writes its own. **Custom** on step 1 lets you enter local numbers. The AHJ and, where required, an engineer have the final word.
 
@@ -365,46 +366,48 @@ Every station is a pure function — same answers in, same numbers out — so th
 
 ```
 railflow/
-├── main.go                  single-binary server, web app embedded, JSON file storage
-├── go.mod
-├── run.bat / run.sh         build-and-run helpers (fall back to Python if Go is missing)
-├── railflow.exe             prebuilt for Windows x64
-├── tests/
-│   ├── engine.test.mjs      weights vs AISC, feet-inch parsing, every layout × style priced
-│   └── fuzz.test.mjs        1,500 random questionnaires: no NaN, no inverted posts, no crashes
-└── web/
-    ├── index.html           shell + import map
-    ├── css/app.css
-    ├── fonts/               Barlow (OFL), vendored — works offline
-    ├── vendor/three/        Three.js r187 (MIT), vendored — works offline
-    └── js/
-        ├── data/
-        │   ├── sections.js  section library, weight & S from geometry, plates, style defaults
-        │   ├── catalog.js   parts by role, maker fallback, CSV import / export
-        │   └── rates.js     labor, production, finishes, markups, code bases
-        ├── templates.js     layout questions → rail paths + site context
-        ├── geometry.js      paths → members, BOM, labor drivers, code-check inputs
-        ├── estimate.js      BOM + rates → priced estimate; style alternates
-        ├── codecheck.js     screening checks
-        ├── viewer3d.js      Three.js: instanced members, picking, snapshots
-        ├── plan2d.js        SVG plan with dimension strings and gate swings
-        ├── state.js         project model, defaults, undo / redo
-        ├── storage.js       server API or browser storage, same interface
-        ├── util.js          feet-inch parse / format, money, helpers
-        ├── main.js          boot + the recompute loop
-        └── ui/              wizard, estimate panel, libraries, proposal, dialogs, form kit, icons
+├── index.html               app shell + import map (Three.js vendored, works offline)
+├── css/app.css
+├── js/
+│   ├── data/
+│   │   ├── sections.js      section library, weight & S from geometry, plates, style defaults
+│   │   ├── catalog.js       parts by role, maker fallback, CSV import / export
+│   │   └── rates.js         labor, production, finishes, markups, code bases
+│   ├── templates.js         layout questions → rail paths + site context
+│   ├── geometry.js          paths → members, BOM, labor drivers, code-check inputs
+│   ├── estimate.js          BOM + rates → priced estimate; style alternates
+│   ├── codecheck.js         screening checks
+│   ├── viewer3d.js          Three.js: instanced members, picking, snapshots
+│   ├── plan2d.js            SVG plan with dimension strings and gate swings
+│   ├── state.js             project model, defaults, undo / redo
+│   ├── storage.js           server API or browser storage, same interface
+│   ├── util.js              feet-inch parse / format, money, helpers
+│   ├── main.js              boot + the recompute loop
+│   └── ui/                  wizard, estimate panel, libraries, proposal, dialogs, form kit, icons
+├── vendor/three/            Three.js r187 (MIT)
+├── fonts/                   Barlow (OFL)
+├── docs/                    README art
+├── test/                    node:test suite (npm test)
+├── main.go / go.mod         optional shop server: app embedded, JSON file storage, LAN sharing
+├── serve.py                 static server (no Go needed)
+└── run.sh / run.bat         start whichever is available
 ```
 
-No build step. Edit a `.js` file, refresh the browser (run the server with `-dev`, or rebuild to re-embed).
+No build step for the app. Edit a `.js` file and refresh — with `serve.py` or `railflow -dev`; a plain `railflow` build serves its embedded copy until you rebuild.
 
 ## Tests
 
 ```bash
-node tests/engine.test.mjs
-node tests/fuzz.test.mjs
+npm test          # or: node --test test/*.test.mjs   — Node 18+, nothing to install
 ```
 
-Both need only Node — no installs.
+| File | Covers |
+|---|---|
+| `test/sections.test.mjs` | Computed section weights vs published AISC values, density scaling, section modulus |
+| `test/units.test.mjs` | Feet-inch parsing (every documented form) and formatting round trips |
+| `test/estimate.test.mjs` | Every template prices to a positive, finite estimate; stoop baseline; $/LF math |
+| `test/regression.test.mjs` | Code check clean on every template default; IBC 50 plf post load; deleted-section fallback; dash feet-inch forms; parts CSV import |
+| `test/fuzz.test.mjs` | 1,500 random questionnaires (fixed seed) across every template, style, mount, material and code basis — no NaN, no inverted posts, no throws |
 
 ---
 
@@ -412,8 +415,9 @@ Both need only Node — no installs.
 
 | Problem | Fix |
 |---|---|
-| Blank page opening `index.html` directly | Run the server or `python -m http.server -d web 8090` — `file://` blocks modules |
-| `address already in use` | Another program has 8090 — `railflow -addr :9000` |
+| Blank page opening `index.html` directly | Serve it: `python serve.py` or the Go server — `file://` blocks modules |
+| Blank page with `python -m http.server` on Windows | Windows served `.js` as plain text — use `serve.py`, which pins the types |
+| `address already in use` | Only happens when you set `-addr` / a busy port explicitly — pick another, e.g. `railflow -addr :9000` |
 | Other PCs can't connect | Allow `railflow.exe` through Windows Firewall on private networks; use the LAN address it prints |
 | Saves say "browser storage blocked" | Private / locked-down browser window — use the server, or export bids as JSON |
 | Edited JS but nothing changed | You're running the embedded copy — use `-dev`, or `go build` again |
@@ -439,19 +443,4 @@ Both need only Node — no installs.
 
 ## License
 
-Your code. Bundled: Three.js (MIT, `web/vendor/three/LICENSE`) and the Barlow typeface (SIL Open Font License, `web/fonts/OFL-LICENSE.txt`).
-
-## Tests
-
-Zero-dependency test suite using Node's built-in `node:test` runner (no packages to install):
-
-```bash
-npm test          # or: node --test test/*.test.mjs
-```
-
-What's covered (13 cases):
-- `test/sections.test.mjs` — computed section weights vs published AISC/ASME values (±6%), material-density scaling, section modulus sanity.
-- `test/units.test.mjs` — feet-inch parsing (all documented input forms incl. `12-6`) and formatting round-trips.
-- `test/estimate.test.mjs` — every built-in template produces a positive, finite estimate; stoop baseline (~$5.6k); per-LF math; code-screening runs without false failures.
-
-The harness is live — it caught a real regression in `parseLen` (the documented `12-6` input form) during setup. The badge above shows the current passing count; update it when you add tests.
+MIT — see [`LICENSE`](LICENSE). Bundled: Three.js (MIT, [`vendor/three/LICENSE`](vendor/three/LICENSE)) and the Barlow typeface (SIL Open Font License, [`fonts/OFL-LICENSE.txt`](fonts/OFL-LICENSE.txt)).
