@@ -1,53 +1,122 @@
 #!/usr/bin/env python3
 """
-RailFlow static dev server.
+RailFlow static dev server (no Go needed).
 
-Serves THIS repo's root (where index.html, css/, js/, vendor/ live) over HTTP
-so the ES-module app loads in a browser. Two things the original README got
-wrong and this fixes:
-
-  1. There is NO 'web/' subdirectory - everything is at the repo root, so a
-     server rooted at 'web' serves nothing (blank/404 page).
-  2. Port 8090 may already be taken (e.g. by a tunnel client on this host), so
-     the documented port can fail to bind.
+Serves the app that lives at the repo root (index.html, css/, js/, vendor/,
+fonts/) over HTTP so the ES-module app loads in a browser. Bids and the
+library save in that browser's local storage. For shared bids across the shop,
+run the Go server instead (./run.sh or run.bat build it when Go is installed).
 
 Usage:
-    python3 serve.py [--port 8090] [--host 127.0.0.1]
+    python serve.py                         # 127.0.0.1:8090, this machine only
+    python serve.py --host 0.0.0.0          # share on the LAN
+    python serve.py --port 8080             # pick a port
 
-Default binds 127.0.0.1:8090; if 8090 is busy it finds the next free port and
-prints the URL. Pass --port 0 to always pick a free port.
+If the port is busy it walks forward to the next free one and prints the URL.
 """
 import argparse
 import http.server
-import socketserver
+import os
+import posixpath
+import socket
+import urllib.parse
 
-_HERE = __import__('os').path.dirname(__file__) or '.'
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Only the app's own files are served — not .git, README, serve.py, data/, etc.
+APP_ROOTS = {'index.html', 'css', 'js', 'vendor', 'fonts'}
+
+# Pin the types the app depends on. On Windows, Python's mimetypes can pick up a
+# registry entry that maps .js to text/plain, and browsers refuse to run module
+# scripts served that way (the app loads blank).
+TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+    '.png': 'image/png',
+    '.txt': 'text/plain; charset=utf-8',
+}
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **TYPES}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=HERE, **kw)
+
+    def send_head(self):
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        top = posixpath.normpath(path).lstrip('/').split('/', 1)[0]
+        if top not in ('', '.') and top not in APP_ROOTS:
+            self.send_error(404, 'Not found')
+            return None
+        return super().send_head()
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
+    def log_message(self, fmt, *args):  # quieter logs
+        print('[railflow] %s %s' % (self.address_string(), fmt % args))
+
+
+class Server(http.server.ThreadingHTTPServer):
+    # Off on purpose: on Windows SO_REUSEADDR lets two servers share a busy port,
+    # which would defeat the "next free port" search below.
+    allow_reuse_address = False
+    daemon_threads = True
+
+
+def lan_ips():
+    ips = set()
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(('10.255.255.255', 1))  # no packet is sent; just picks the outbound interface
+        ips.add(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        ips.update(i for i in socket.gethostbyname_ex(socket.gethostname())[2] if not i.startswith('127.'))
+    except OSError:
+        pass
+    return sorted(ips)
+
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--host', default='127.0.0.1')
-    ap.add_argument('--port', type=int, default=8090)
+    ap = argparse.ArgumentParser(description='Serve the RailFlow web app.')
+    ap.add_argument('--host', default='127.0.0.1', help='127.0.0.1 = this machine only (default); 0.0.0.0 = share on the LAN')
+    ap.add_argument('--port', type=int, default=8090, help='first port to try (default 8090)')
     args = ap.parse_args()
 
-    class Handler(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *a, **kw):
-            super().__init__(*a, directory=_HERE, **kw)
-        def log_message(self, fmt, *args):  # quieter logs
-            print("[railflow] %s %s" % (self.address_string(), fmt % args))
-
-    last_e = None
+    last = None
     for port in range(args.port, args.port + 50):
         try:
-            with socketserver.TCPServer((args.host, port), Handler) as httpd:
-                print("\nRailFlow serving %s:%d" % (args.host, port))
-                print("Open  http://%s:%d/  (other hosts can use this LAN address)\n" % (args.host, port))
-                httpd.serve_forever()
-                return
+            httpd = Server((args.host, port), Handler)
         except OSError as e:
-            last_e = e
-            continue  # port busy, try next
-    print("No free port found near %d: %s" % (args.port, last_e))
+            last = e
+            continue  # port busy, try the next one
+        print('\nRailFlow (static) on port %d' % port)
+        print('  local:  http://localhost:%d/' % port)
+        if args.host in ('0.0.0.0', ''):
+            for ip in lan_ips():
+                print('  LAN:    http://%s:%d/' % (ip, port))
+        else:
+            print('  (bound to %s only - use --host 0.0.0.0 to share it on the LAN)' % args.host)
+        print('  Bids save in each browser. Ctrl+C to stop.\n')
+        with httpd:
+            try:
+                httpd.serve_forever()
+            except KeyboardInterrupt:
+                print('\nStopped.')
+        return
+    print('No free port found near %d: %s' % (args.port, last))
     raise SystemExit(1)
+
 
 if __name__ == '__main__':
     main()
