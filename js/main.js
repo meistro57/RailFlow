@@ -12,6 +12,7 @@ import { PlanView } from './plan2d.js';
 import { Wizard, STEPS } from './ui/wizard.js';
 import { SummaryPanel } from './ui/summary.js';
 import { openLibraries } from './ui/libraries.js';
+import { openSettings } from './ui/settings.js';
 import { openProposal } from './ui/proposal.js';
 import { openDialog, toast, exportBox, pickFile, confirmBox, download } from './ui/dialogs.js';
 import { icon } from './ui/icons.js';
@@ -205,7 +206,8 @@ const MENUS = () => [
   ['File', [
     ['New bid', 'file', 'newBid'], ['Open…', 'open', 'open', 'Ctrl+O'], ['Save now', 'save', 'save', 'Ctrl+S'], ['Duplicate bid', 'dup', 'dup'], '-',
     ['Import bid (JSON)…', 'up', 'import'], ['Export bid (JSON)', 'down', 'export'], ['Export BOM (CSV)', 'table', 'bom'], ['Save 3D image…', 'camera', 'png'], '-',
-    ['Proposal…', 'print', 'proposal', 'Ctrl+P'],
+    ['Proposal…', 'print', 'proposal', 'Ctrl+P'], '-',
+    ['Settings & branding…', 'wrench', 'set:brand'],
   ]],
   ['Edit', [
     ['Undo', 'x', 'undo', 'Ctrl+Z'], ['Redo', 'x', 'redo', 'Ctrl+Y'], '-',
@@ -218,7 +220,8 @@ const MENUS = () => [
     ['Estimate panel', 'table', 'summary', '', () => !$('app').classList.contains('no-summary')],
   ]],
   ['Libraries', [
-    ['Parts catalog & prices…', 'book', 'lib:parts'], ['Steel sections…', 'book', 'lib:sections'], ['Labor & rates…', 'wrench', 'lib:labor'], ['Finishes, markups & company…', 'wrench', 'lib:finish'], ['Backup / restore…', 'down', 'lib:data'],
+    ['Parts catalog & prices…', 'book', 'lib:parts'], ['Steel sections…', 'book', 'lib:sections'], ['Labor & rates…', 'wrench', 'lib:labor'], ['Finishes & markups…', 'wrench', 'lib:finish'], ['Backup / restore…', 'down', 'lib:data'], '-',
+    ['Pricing method…', 'wrench', 'set:pricing'], ['Import private shop data…', 'up', 'set:data'],
   ]],
   ['Help', [['Quick start', 'help', 'help'], ['Keyboard shortcuts', 'help', 'keys'], ['About & limits', 'help', 'about']]],
 ];
@@ -240,6 +243,7 @@ function closeMenus() { $('menus').querySelectorAll('.menu.open').forEach((m) =>
 function runMenu(a) {
   const W = app.wizard;
   if (a.startsWith('lib:')) return app.openLibraries(a.slice(4));
+  if (a.startsWith('set:')) return app.openSettings(a.slice(4));
   ({
     newBid, open: openProjects, save: () => app.save(true), dup: duplicateBid, import: importProject, export: exportProject, bom: app.exportBOM, png: snapshotPNG, proposal: app.openProposal,
     undo: () => app.store.undo(), redo: () => app.store.redo(), toCustom: () => { W.onAction('toCustom'); W.go(STEPS.findIndex((s) => s.id === 'dims')); }, resetParams: () => W.onAction('resetParams'), clearSel: () => app.select(null),
@@ -287,6 +291,7 @@ async function boot() {
   app.wizard = new Wizard(app);
   app.summary = new SummaryPanel(app);
   app.openLibraries = (tab) => openLibraries(app, tab);
+  app.openSettings = (tab) => openSettings(app, tab);
   app.openProposal = () => openProposal(app);
   app.onStep = (id) => { if (id === 'style' || id === 'review') void 0; };
 

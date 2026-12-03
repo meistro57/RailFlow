@@ -29,7 +29,12 @@ export const STYLES = {
 };
 
 export function defaultLibrary() {
-  return { version: 1, company: { name: '', address: '', phone: '', email: '' }, sections: defaultSections(), catalog: defaultCatalog(), rates: defaultRates() };
+  return { version: 1, company: defaultCompany(), report: defaultReport(), sections: defaultSections(), catalog: defaultCatalog(), rates: defaultRates() };
+}
+export function defaultCompany() { return { name: '', address: '', phone: '', email: '', website: '', license: '', logo: '' }; }
+/** Proposal / report look. priceFormat: 'lump' = one lump sum; 'tax' = subtotal, sales tax, total. */
+export function defaultReport() {
+  return { title: 'Railing proposal', accent: '#e0592a', footer: '', priceFormat: 'lump', showLogo: true, showRailFlowMark: true, signatureLabel: 'Accepted by (customer) / date' };
 }
 
 export function newProject(lib, template = 'stoop') {
@@ -149,7 +154,8 @@ export function normalizeLibrary(lib) {
   for (const s of d.sections) if (!keys.has(s.key)) lib.sections.push(s);
   const fill = (a, b) => { for (const k of Object.keys(a)) { if (b[k] === undefined) b[k] = deepClone(a[k]); else if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) && typeof b[k] === 'object') fill(a[k], b[k]); } };
   fill(d.rates, lib.rates);
-  lib.company ||= d.company;
+  lib.company ||= {}; fill(d.company, lib.company);
+  lib.report ||= {}; fill(d.report, lib.report);
   if (!lib.catalog.length) lib.catalog = d.catalog;
   return lib;
 }

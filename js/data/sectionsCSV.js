@@ -8,7 +8,9 @@
 import { parseCSV } from './catalog.js';
 import { area, steelWeightPerFt } from './sections.js';
 
-export const SECTION_CSV_COLS = ['key', 'name', 'family', 'shape', 'a', 'b', 't', 'uses', 'stockFt', 'costPerFt', 'wtPerFt', 'Sx', 'source'];
+export const SECTION_CSV_COLS = ['key', 'name', 'family', 'shape', 'a', 'b', 't', 'uses', 'stockFt', 'costPerFt', 'wtPerFt', 'Sx', 'source', 'mat', 'grade', 'rate'];
+export const MATS = ['steel', 'stainless', 'aluminum'];
+export const RATE_KEYS = ['tube', 'anglebar', 'dom'];
 export const SHAPES = ['rect', 'round', 'sqbar', 'rdbar', 'flat', 'chan', 'angle'];
 export const FAMILIES = {
   tube: 'Structural HSS (square / rect)',
@@ -23,7 +25,7 @@ export const FAMILIES = {
 export const USES = ['post', 'rail', 'picket', 'hbar', 'handrail', 'frame'];
 const DEFAULT_FAMILY = { rect: 'mtube', round: 'rtube', sqbar: 'bar', rdbar: 'bar', flat: 'bar', chan: 'chan', angle: 'angle' };
 const GEOM = ['shape', 'a', 'b', 't'];
-const EDITABLE = ['name', 'family', 'uses', 'stockFt', 'costPerFt', 'wtPerFt', 'Sx', 'source'];
+const EDITABLE = ['name', 'family', 'uses', 'stockFt', 'costPerFt', 'wtPerFt', 'Sx', 'source', 'mat', 'grade', 'rate'];
 
 function cell(v) {
   const s = Array.isArray(v) ? v.join(';') : String(v ?? '');
@@ -73,17 +75,24 @@ export function validateSection(r) {
   if (costPerFt != null && !(costPerFt >= 0)) errors.push('costPerFt must be blank or ≥ 0');
   if (wtPerFt != null && !(wtPerFt > 0)) errors.push('wtPerFt must be blank or > 0');
   if (Sx != null && !(Sx > 0)) errors.push('Sx must be blank or > 0');
+  const mat = String(r.mat || '').trim().toLowerCase(), rate = String(r.rate || '').trim().toLowerCase();
+  if (mat && !MATS.includes(mat)) errors.push(`mat "${r.mat}" — use ${MATS.join(', ')} or leave blank`);
+  if (rate && !RATE_KEYS.includes(rate)) errors.push(`rate "${r.rate}" — use ${RATE_KEYS.join(', ')} or leave blank`);
   const section = {
     key: String(r.key || '').trim() || slug(name), name, shape, a, b, t, uses, family,
     stockFt: stockFt ?? (['bar', 'angle', 'chan'].includes(family) ? 20 : 24),
     costPerFt: costPerFt ?? null, wtPerFt: wtPerFt ?? null, Sx: Sx ?? null,
     source: String(r.source || '').trim(),
+    mat: mat || null, grade: String(r.grade || '').trim() || null, rate: rate || null,
   };
+  // only honoured when a size is added (never flips an existing size's visibility)
+  if (r.hidden === true || r.hidden === 'true') section.hidden = true;
   if (!/^[A-Za-z0-9_.\/\-x]+$/.test(section.key)) errors.push(`key "${section.key}" — letters, digits and . / - _ only`);
   if (!errors.length) {
     if (!(area(section) > 0)) errors.push('dimensions give zero area');
     else if (wtPerFt != null) {
-      const calc = steelWeightPerFt(section), off = Math.abs(wtPerFt - calc) / calc;
+      const dens = { steel: 1, stainless: 1.02, aluminum: 0.344 }[section.mat || 'steel'];
+      const calc = steelWeightPerFt(section) * dens, off = Math.abs(wtPerFt - calc) / calc;
       if (off > 0.2) warnings.push(`verified ${wtPerFt} lb/ft is ${Math.round(off * 100)}% off the ${calc.toFixed(2)} lb/ft computed from the dimensions — check the row`);
     }
   }
@@ -103,11 +112,21 @@ export function planSectionImport(sections, text) {
   const head = table[0].map((h) => h.trim().toLowerCase());
   const col = (k) => head.indexOf(k.toLowerCase());
   for (const need of ['name', 'shape', 'a', 'uses']) if (col(need) < 0) { out.headerError = `Missing column "${need}". Expected: ${SECTION_CSV_COLS.join(', ')}.`; return out; }
+  const records = table.slice(1).map((r, i) => ({ line: i + 2, ...Object.fromEntries(SECTION_CSV_COLS.map((k) => [k, col(k) >= 0 ? r[col(k)] ?? '' : ''])) }));
+  return planSectionRecords(sections, records);
+}
+
+/**
+ * Preview any list of section records (CSV rows, a shop pack, converted supplier data)
+ * against the library. Each record may carry `line` (shown in errors); same result shape
+ * as planSectionImport.
+ */
+export function planSectionRecords(sections, records) {
+  const out = { rows: [], errors: [], headerError: null };
   const byKey = new Map(sections.map((s) => [s.key, s]));
   const seen = new Set();
-  table.slice(1).forEach((r, i) => {
-    const line = i + 2;
-    const rec = Object.fromEntries(SECTION_CSV_COLS.map((k) => [k, col(k) >= 0 ? r[col(k)] ?? '' : '']));
+  records.forEach((rec, i) => {
+    const line = rec.line ?? i + 1;
     const { section, errors, warnings } = validateSection(rec);
     if (seen.has(section.key)) errors.push(`duplicate key "${section.key}" earlier in this file`);
     const cur = byKey.get(section.key);

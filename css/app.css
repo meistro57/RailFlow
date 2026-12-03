@@ -291,6 +291,11 @@ dialog.narrow { width: min(560px, calc(100vw - 32px)); }
 .sheet .figs { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; }
 .sheet .figs img, .sheet .figs svg { width: 100%; height: 230px; object-fit: cover; border: 1px solid #dde1e5; background: #f4f5f6; }
 .sheet table td, .sheet table th { border-color: #e2e5e8; padding: 5px 6px; }
+.sheet h1 { color: var(--rep-accent, #15181c); }
+.sheet .tb { border-bottom: 3px solid var(--rep-accent, #15181c); }
+.tb .brandcell .logo { max-height: 48px; max-width: 190px; object-fit: contain; }
+.sheet .pricebox { margin-top: 8px; } .sheet .pricebox td { padding: 3px 6px; }
+.sheet .foot { margin-top: 14px; padding-top: 6px; border-top: 1px solid #dde1e5; font-size: 11px; color: #5b636d; }
 .sheet .grand { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid #15181c; margin-top: 8px; padding-top: 8px; font: 700 20px var(--font-c); }
 .sheet .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 28px; }
 .sheet .sig div { border-top: 1px solid #15181c; padding-top: 4px; font-size: 11.5px; color: #4f5761; }

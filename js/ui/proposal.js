@@ -75,39 +75,50 @@ export function openProposal(app) {
 }
 
 function sheetHTML(app, o, snap, plan) {
-  const p = app.store.project, e = app.est, lib = app.store.lib, c = lib.company || {};
+  const p = app.store.project, e = app.est, lib = app.store.lib, c = lib.company || {}, rep = lib.report || {};
+  const accent = /^#[0-9a-f]{3,8}$/i.test(rep.accent || '') ? rep.accent : '#e0592a';
   const lines = scopeLines(app);
   const alts = o.alternates ? (app.compareRows() || []).filter((r) => r.style !== p.system.style) : [];
   const s = e.sums;
   const brk = [['Materials & purchased parts', s.materialRaw + s.materialMarkup + s.tax], ['Finish', s.finishCost], ['Fabrication, drawings & installation', s.laborCost + s.overhead + s.other], ['Contingency & profit', s.contingency + s.profit]];
   const clar = (p.clarifications || '').split('\n').map((x) => x.trim()).filter(Boolean);
-  return `<div class="sheet">
+  const mark = rep.showLogo !== false && c.logo ? `<img class="logo" src="${esc(c.logo)}" alt="${esc(c.name || 'Company')} logo">`
+    : rep.showRailFlowMark !== false ? '<svg viewBox="0 0 32 32" width="34" height="34"><rect width="32" height="32" rx="7" fill="#1b1e22"/><path d="M6 24V9M26 24V9M5 9h22M6 20h20M11 9v11M16 9v11M21 9v11" stroke="#e0592a" stroke-width="2.4" stroke-linecap="round"/></svg>' : '';
+  // Customer-facing price: one lump sum, or subtotal / sales tax / total. Sales tax is the
+  // material tax already in the estimate; it is never folded into a line item here.
+  const tax = s.tax || 0;
+  const priceBlock = rep.priceFormat === 'tax'
+    ? `<table class="pricebox"><tbody><tr><td>Subtotal</td><td class="n num">${money(e.total - tax)}</td></tr><tr><td>Sales tax (material)</td><td class="n num">${money(tax)}</td></tr></tbody></table><div class="grand"><span>Total, furnished & installed</span><span>${money(e.total)}</span></div>`
+    : `<div class="grand"><span>Lump sum, furnished & installed</span><span>${money(e.total)}</span></div>`;
+  return `<div class="sheet" style="--rep-accent:${accent}">
     <div class="tb">
-      <div class="brandcell"><svg viewBox="0 0 32 32" width="34" height="34"><rect width="32" height="32" rx="7" fill="#1b1e22"/><path d="M6 24V9M26 24V9M5 9h22M6 20h20M11 9v11M16 9v11M21 9v11" stroke="#e0592a" stroke-width="2.4" stroke-linecap="round"/></svg>
-        <div><b style="font:700 15px var(--font-c)">${esc(c.name || 'Your company')}</b><small>${esc([c.address, c.phone, c.email].filter(Boolean).join(' · ') || 'Set company info in Libraries → Finishes, markups & company')}</small></div></div>
+      <div class="brandcell">${mark}
+        <div><b style="font:700 15px var(--font-c)">${esc(c.name || 'Your company')}</b><small>${esc([c.address, c.phone, c.email, c.website].filter(Boolean).join(' · ') || 'Set company info in File → Settings & branding')}${c.license ? ` · Lic. ${esc(c.license)}` : ''}</small></div></div>
       <div><small>Project / client</small><b>${esc(p.meta.name)}</b><br>${esc(p.meta.client || '')}${p.meta.address ? `<br>${esc(p.meta.address)}` : ''}</div>
       <div><small>Bid # · date · estimator</small>${esc(p.meta.bidNo || '—')}<br>${esc(p.meta.date || '')}<br>${esc(p.meta.estimator || '')}</div>
     </div>
-    <h1>Railing proposal</h1>
+    <h1>${esc(rep.title || 'Railing proposal')}</h1>
     ${(o.view || o.plan) ? `<div class="figs" style="margin-top:12px;${o.view && o.plan ? '' : 'grid-template-columns:1fr'}">${o.view ? `<img src="${snap}" alt="3D view of the proposed railing">` : ''}${o.plan ? plan : ''}</div>` : ''}
     <h3>Scope of work</h3><ul style="margin:0;padding-left:18px">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     <h3>Price</h3>
     ${o.breakdown ? `<table><tbody>${brk.map(([l, v]) => `<tr><td>${l}</td><td class="n num">${money(v)}</td></tr>`).join('')}</tbody></table>` : ''}
-    <div class="grand"><span>Lump sum, furnished & installed</span><span>${money(e.total)}</span></div>
+    ${priceBlock}
     ${alts.length ? `<h3>Alternates (same layout)</h3><table><tbody>${alts.map((r) => `<tr><td>${esc(STYLES[r.style].name)} in lieu of ${esc(STYLES[p.system.style].name.toLowerCase())}</td><td class="n num">${money(r.total)}</td><td class="n num">${r.total >= e.total ? 'add ' : 'deduct '}${money(Math.abs(r.total - e.total))}</td></tr>`).join('')}</tbody></table>` : ''}
     <h3>Clarifications & exclusions</h3><ul style="margin:0;padding-left:18px">${clar.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-    <div class="sig"><div>Accepted by (customer) / date</div><div>${esc(c.name || 'Contractor')} / date</div></div>
+    <div class="sig"><div>${esc(rep.signatureLabel || 'Accepted by (customer) / date')}</div><div>${esc(c.name || 'Contractor')} / date</div></div>
+    ${rep.footer ? `<div class="foot">${esc(rep.footer).replace(/\n/g, '<br>')}</div>` : ''}
   </div>`;
 }
 
 function textVersion(app, o) {
-  const p = app.store.project, e = app.est;
+  const p = app.store.project, e = app.est, rep = app.store.lib.report || {}, tax = e.sums.tax || 0;
   const alts = o.alternates ? (app.compareRows() || []).filter((r) => r.style !== p.system.style) : [];
   return [
-    `RAILING PROPOSAL — ${p.meta.name}`, [p.meta.client, p.meta.address].filter(Boolean).join(', '), `Bid ${p.meta.bidNo || '—'} · ${p.meta.date}`, '',
+    `${(rep.title || 'Railing proposal').toUpperCase()} — ${p.meta.name}`, [p.meta.client, p.meta.address].filter(Boolean).join(', '), `Bid ${p.meta.bidNo || '—'} · ${p.meta.date}`, '',
     'SCOPE', ...scopeLines(app).map((l) => `- ${l}`), '',
-    `PRICE: ${money(e.total)} lump sum, furnished & installed`,
+    ...(rep.priceFormat === 'tax' ? [`SUBTOTAL: ${money(e.total - tax)}`, `SALES TAX (material): ${money(tax)}`, `TOTAL: ${money(e.total)} furnished & installed`] : [`PRICE: ${money(e.total)} lump sum, furnished & installed`]),
     ...(alts.length ? ['', 'ALTERNATES', ...alts.map((r) => `- ${STYLES[r.style].name}: ${money(r.total)}`)] : []), '',
     'CLARIFICATIONS', ...(p.clarifications || '').split('\n').filter(Boolean).map((l) => `- ${l.trim()}`),
+    ...(rep.footer ? ['', rep.footer] : []),
   ].join('\n');
 }

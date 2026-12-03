@@ -3,7 +3,7 @@
 
 import { TEMPLATES } from '../templates.js';
 import { STYLES, FINISH_COLORS, applyStyle, applyCodeBasis } from '../state.js';
-import { BASE_PLATES, weightPerFt, isRound, isOrientable } from '../data/sections.js';
+import { BASE_PLATES, weightPerFt, isRound, isOrientable, fitsMaterial } from '../data/sections.js';
 import { MANUFACTURERS, ROLES } from '../data/catalog.js';
 import { CODE_BASES } from '../data/rates.js';
 import { resolvePart } from '../estimate.js';
@@ -164,7 +164,13 @@ export class Wizard {
   // ---------------------------------------------------------------- helpers
   secOptions(use, extra = []) {
     const mat = this.sys.material;
-    return [...extra, ...this.lib.sections.filter((s) => s.uses.includes(use)).map((s) => [s.key, `${s.name}  ·  ${weightPerFt(s, mat).toFixed(2)} lb/ft`])];
+    // Only sizes that exist in the job's material (imported supplier sizes carry one);
+    // a size already chosen stays listed so switching material never blanks a select.
+    const sys = this.sys, picked = new Set([sys.post, sys.top, sys.bottom, sys.infill, sys.gateFrame, sys.handrail?.section]);
+    const famOrder = ['tube', 'mtube', 'pipe', 'rtube', 'bar', 'angle', 'chan', 'cable'];
+    const list = this.lib.sections.filter((s) => s.uses.includes(use) && ((fitsMaterial(s, mat) && !s.hidden) || picked.has(s.key)))
+      .sort((x, y) => (famOrder.indexOf(x.family) - famOrder.indexOf(y.family)) || (Math.max(x.a, x.b) - Math.max(y.a, y.b)) || (Math.min(x.a, x.b) - Math.min(y.a, y.b)) || ((x.t || 0) - (y.t || 0)));
+    return [...extra, ...list.map((s) => [s.key, `${s.name}  ·  ${weightPerFt(s, mat).toFixed(2)} lb/ft${fitsMaterial(s, mat) ? '' : ' — not stocked in this material'}`])];
   }
   /** Orientation toggle for a rectangular / flat / angle / channel member (#8). */
   orientSeg(role, key) {

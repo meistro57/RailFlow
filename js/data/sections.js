@@ -26,6 +26,9 @@ const F = (n) => n; // readability helper for fractions in the table below
 // Optional per-section overrides (user or CSV supplied, carbon-steel basis):
 //   wtPerFt — verified lb/ft from a mill / supplier table (scaled by density for other materials)
 //   Sx      — verified elastic section modulus for out-of-plane bending, in^3
+//   mat     — 'steel' | 'stainless' | 'aluminum' when the size only exists in that material
+//             (imported supplier data); wtPerFt is then that material's weight
+//   rate    — pricing key override ('tube' | 'anglebar' | 'dom'); default from family
 function rect(key, name, a, b, t, uses, family = 'tube') { return { key, name, shape: 'rect', a, b, t, uses, family }; }
 function round(key, name, od, t, uses, family = 'pipe') { return { key, name, shape: 'round', a: od, b: od, t, uses, family }; }
 function sqbar(key, name, s, uses) { return { key, name, shape: 'sqbar', a: s, b: s, t: 0, uses, family: 'bar' }; }
@@ -183,8 +186,16 @@ export function steelWeightPerFt(s) { return area(s) * 12 * STEEL_LB_PER_IN3; }
 /** lb per foot for a given material key */
 export function weightPerFt(s, materialKey = 'steel') {
   if (s.shape === 'cable') return 0.04 * (s.a / 0.125) ** 2;
-  const steel = isVerified(s, 'wtPerFt') ? +s.wtPerFt : steelWeightPerFt(s);
-  return steel * (MATERIALS[materialKey]?.density ?? 1);
+  const dens = (k) => MATERIALS[k]?.density ?? 1;
+  const steel = isVerified(s, 'wtPerFt') ? +s.wtPerFt / dens(s.mat || 'steel') : steelWeightPerFt(s);
+  return steel * dens(materialKey);
+}
+/** Can this section be used in a job of the given material? (untagged sections: any) */
+export function fitsMaterial(s, materialKey) { return !s?.mat || s.mat === materialKey; }
+/** Pricing key for per-family $/lb: tube & pipe vs hot-rolled angle & bar (supplier sheets price them apart). */
+export function rateKey(s) {
+  if (s?.rate) return s.rate;
+  return ['bar', 'angle', 'chan'].includes(s?.family) ? 'anglebar' : 'tube';
 }
 /** is a verified (supplier / mill table) value present for this property? */
 export function isVerified(s, prop = 'wtPerFt') { return s[prop] != null && s[prop] !== '' && +s[prop] > 0; }
