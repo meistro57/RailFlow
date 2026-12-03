@@ -6,8 +6,8 @@
   <img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-333333?style=flat-square&amp;logo=threedotjs">
   <img alt="Local first" src="https://img.shields.io/badge/Local-first-ef762d?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.4.0-e0592a?style=flat-square">
-  <img alt="Testing" src="https://img.shields.io/badge/tests-53%20%2B%201500--run%20fuzz-526d82?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.5.0-e0592a?style=flat-square">
+  <img alt="Testing" src="https://img.shields.io/badge/tests-73%20%2B%201500--run%20fuzz-526d82?style=flat-square">
 </p>
 
 <p align="center"><strong>From the first measurement to the customer proposal.</strong></p>

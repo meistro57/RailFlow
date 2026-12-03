@@ -1,6 +1,6 @@
 {
   "name": "railflow",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "RailFlow — residential railing estimator (static web app). Tests use Node's built-in runner; no dependencies required.",
   "type": "module",

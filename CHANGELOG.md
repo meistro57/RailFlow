@@ -9,6 +9,8 @@ Every change adds a line under **[Unreleased]** (Added / Changed / Fixed). At re
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-03
+
 ### Changed
 - **Libraries › Sections** shows sizes in shop notation: fractions and gauges (`1-1/2 × 1-1/2 × 3/16`, `16 ga`, `1.900 OD × .145`) instead of decimals, with short profile names. It is sorted by family and then size.
 
