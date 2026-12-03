@@ -16,6 +16,7 @@ Every change adds a line under **[Unreleased]** (Added / Changed / Fixed). At re
 - Sections filters for **source** (built-in / imported steel DB / custom), **shown vs hidden**, and **material**. Search also matches grade and gauge (`16ga`, `A500`).
 - A note counting imported steel-DB sizes and how many are in the size pickers, with a one-click "list the imported sizes".
 - A contributor guide (`AGENTS.md`) for whoever picks the code up next: the project → layout → model → estimate pipeline, the inches and coordinate rules, and the checklist for adding a layout, infill style, purchased part or wizard question.
+- **Reset to base** in Settings › Private shop data (#17). Remove the sizes a steel database brought in, keeping the ones you added by hand, your parts and your rates — or put sections, parts and rates back to the factory rows. Company details, logo and report wording stay either way.
 
 ### Fixed
 - Imported steel-DB sizes showed as editable custom rows. They are now read-only verified rows, tagged `imported` and still deletable.

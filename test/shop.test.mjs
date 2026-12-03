@@ -7,7 +7,7 @@ import { resolveLayout } from '../js/templates.js';
 import { buildModel } from '../js/geometry.js';
 import { estimate } from '../js/estimate.js';
 import { weightPerFt, fitsMaterial, rateKey } from '../js/data/sections.js';
-import { detectImport, steelRowToSection, steelDbToRecords, planSteelDb, applyShopPack, libraryToShopPack } from '../js/data/shopImport.js';
+import { detectImport, steelRowToSection, steelDbToRecords, planSteelDb, applyShopPack, libraryToShopPack, baseDiff, resetToBase, isImportedSection } from '../js/data/shopImport.js';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
 const EX_PACK = json('templates/shop-pack.example.json');
@@ -123,4 +123,51 @@ test('shop pack export round-trips through import', () => {
   assert.deepEqual(again.company, lib.company);
   assert.deepEqual(again.rates, lib.rates);
   assert.deepEqual(again.sections.map((s) => s.key).sort(), lib.sections.map((s) => s.key).sort());
+});
+
+// ---------------------------------------------------------------- reset to base (#17)
+const importedLib = () => {
+  const base = defaultLibrary();
+  const lib = applyShopPack(base, { railflow: 'shop-pack', name: 'Shop', company: { name: 'Shop' }, rates: { labor: { shopRate: 90 } }, steelDb: EX_DB }).lib;
+  lib.sections.push({ ...lib.sections[0], key: 'C_mine', name: '1 x 1 x 11ga tube (mine)', custom: true });
+  lib.catalog.push({ id: 'mine1', role: 'wallBracket', mfr: 'Shop / generic', name: 'My bracket', partNo: '', unit: 'ea', price: 9 });
+  lib.sections.find((s) => s.key === 'MT1x1x16').wtPerFt = 9;
+  return { base, lib };
+};
+
+test('baseDiff counts imported sizes, hand-added rows and moved rate values', () => {
+  const { base, lib } = importedLib();
+  const d = baseDiff(lib, base);
+  assert.equal(d.imported, 5);
+  assert.equal(d.custom, 1);
+  assert.equal(d.extraParts, 1);
+  assert.equal(d.editedSections, 1);
+  assert.ok(d.ratePaths.includes('labor.shopRate'));
+  assert.deepEqual(baseDiff(base, base), { imported: 0, custom: 0, editedSections: 0, extraParts: 0, editedParts: 0, ratePaths: [] });
+});
+
+test('removing imported sizes keeps the ones added by hand, the parts and the rates', () => {
+  const { base, lib } = importedLib();
+  const r = resetToBase(lib, base, 'imports');
+  assert.equal(r.removed.sections, 5);
+  assert.equal(r.lib.sections.filter(isImportedSection).length, 0);
+  assert.ok(r.lib.sections.some((s) => s.key === 'C_mine'), 'hand-added size kept');
+  assert.equal(r.lib.catalog.length, lib.catalog.length, 'parts untouched');
+  assert.equal(r.lib.rates.labor.shopRate, 90, 'rates untouched');
+  assert.equal(r.lib.company.name, 'Shop', 'company untouched');
+  assert.equal(lib.sections.filter(isImportedSection).length, 5, 'input library not mutated');
+  assert.equal(baseDiff(r.lib, base).imported, 0);
+});
+
+test('factory reset puts sections, parts and rates back and keeps company + branding', () => {
+  const { base, lib } = importedLib();
+  const r = resetToBase(lib, base, 'all');
+  assert.equal(r.removed.sections, 6); // 5 from the steel DB + 1 hand-added
+  assert.equal(r.removed.parts, 1);
+  assert.deepEqual(r.lib.sections.map((s) => s.key), base.sections.map((s) => s.key));
+  assert.deepEqual(r.lib.catalog.map((p) => p.id), base.catalog.map((p) => p.id));
+  assert.equal(r.lib.rates.labor.shopRate, base.rates.labor.shopRate);
+  assert.equal(r.lib.sections.find((s) => s.key === 'MT1x1x16').wtPerFt, undefined, 'edited weight back to factory');
+  assert.equal(r.lib.company.name, 'Shop');
+  assert.deepEqual(r.lib.report, lib.report);
 });

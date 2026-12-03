@@ -4,9 +4,9 @@
 // library; nothing changes until Save. Everything saved here lives in this browser or the
 // shop server's data folder — never in the RailFlow repo.
 
-import { openDialog, toast, download, pickFile } from './dialogs.js';
+import { openDialog, toast, download, pickFile, confirmBox } from './dialogs.js';
 import { defaultLibrary } from '../state.js';
-import { detectImport, planSteelDb, applyShopPack, libraryToShopPack, DB_FAMILIES, DB_DEFAULTS } from '../data/shopImport.js';
+import { detectImport, planSteelDb, applyShopPack, libraryToShopPack, baseDiff, resetToBase, isImportedSection, DB_FAMILIES, DB_DEFAULTS } from '../data/shopImport.js';
 import { planSectionRecords } from '../data/sectionsCSV.js';
 import { esc, getPath, setPath, deepClone } from '../util.js';
 import { icon } from './icons.js';
@@ -49,6 +49,11 @@ export function openSettings(app, tab = 'brand') {
   });
   const root = api.root;
   const markDirty = () => { dirty = true; root.querySelector('#setDirty').textContent = 'Unsaved changes'; };
+  /** Section keys the open bid is built from. */
+  const usedKeys = () => { const s = app.store.project.system || {}; return [s.post, s.top, s.cap, s.bottom, s.infill, s.gateFrame, s.handrail?.section].filter((k) => k && k !== 'none'); };
+  /** How many of those came from a steel database. */
+  const usedImported = (d) => (d.imported ? usedKeys().filter((k) => work.sections.some((s) => s.key === k && isImportedSection(s))).length : 0);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const v = (path, d = '') => getPath(work, path) ?? d;
   const txt = (path, label, ph = '', help = '') => `<div class="q"><label>${label}</label><input class="inp" data-sp="${path}" data-t="text" value="${esc(v(path))}" placeholder="${esc(ph)}">${help ? `<div class="help">${help}</div>` : ''}</div>`;
   const num = (path, label, suffix = '', { blank = false, help = '' } = {}) => `<div class="q"><label>${label}${suffix ? `<span class="val">${suffix}</span>` : ''}</label><input class="inp num" inputmode="decimal" data-sp="${path}" data-t="${blank ? 'nnum' : 'num'}" value="${esc(v(path, '') ?? '')}" ${blank ? 'placeholder="use steel $/lb"' : ''}>${help ? `<div class="help">${help}</div>` : ''}</div>`;
@@ -109,8 +114,10 @@ export function openSettings(app, tab = 'brand') {
           <button class="btn small" style="margin-top:8px" data-do="galvToDuplex">Copy galvanizing rate, factor & minimum to duplex</button></div>`;
     },
     data() {
-      const imported = work.sections.filter((s) => String(s.key).startsWith('DB_')).length;
+      const imported = work.sections.filter(isImportedSection).length;
       if (pending) return pendingHTML();
+      const base = defaultLibrary(), d = baseDiff(work, base);
+      const used = usedImported(d);
       return `<div class="banner">${icon('book')}<div><b>Private data stays private.</b> Imports are saved with your settings — in this browser, or in the shop server's <code>data/</code> folder — and never in the RailFlow repo. Keep the source files somewhere outside the repo (or in its git-ignored <code>private/</code> folder).</div></div>
         <div class="group"><h3>Import</h3>
           <p style="margin-top:0">Pick a JSON file. RailFlow recognises:</p>
@@ -121,6 +128,17 @@ export function openSettings(app, tab = 'brand') {
         <div class="group"><h3>Export</h3>
           <p style="margin-top:0">Your company, branding, changed rates, custom and imported sections, and priced parts as one shop pack — to move to another machine or keep as a backup. Treat it as private.</p>
           <button class="btn small" data-do="exportPack">${icon('down')}Download shop pack</button></div>
+        <div class="group"><h3>Reset to base <span class="sub">undo an import</span></h3>
+          <p style="margin-top:0">RailFlow always carries the factory library, so an import can be undone. Your company details, logo and report wording stay either way.</p>
+          <ul style="margin:0 0 10px;padding-left:18px">
+            <li>${d.imported ? `<b>${d.imported}</b> sizes came from a steel database` : 'No steel-database sizes are loaded'}${d.imported && used ? ` — ${used} used in the open bid` : ''}.</li>
+            <li>${d.custom ? `<b>${d.custom}</b> sizes you added yourself` : 'No sizes added by hand'}${d.editedSections ? `, ${d.editedSections} built-in sizes edited` : ''}.</li>
+            <li>${d.extraParts ? `<b>${d.extraParts}</b> parts outside the factory list` : 'No extra parts'}${d.editedParts ? `, ${d.editedParts} built-in parts edited` : ''}${d.ratePaths.length ? `, ${d.ratePaths.length} rate value${d.ratePaths.length > 1 ? 's' : ''} changed` : ''}.</li>
+          </ul>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${d.imported ? `<button class="btn small" data-do="resetImports">${icon('trash')}Remove ${d.imported} imported size${d.imported > 1 ? 's' : ''}</button>` : ''}
+            <button class="btn small danger" data-do="resetBase" ${d.imported + d.custom + d.extraParts + d.editedSections + d.editedParts + d.ratePaths.length ? '' : 'disabled'}>Reset sections, parts &amp; rates to base</button></div>
+          <div class="help" style="margin-top:6px">Removing imported sizes keeps the ones you added by hand, your parts and your rates. The factory reset puts all of them back as they ship. A bid that used a size that goes away falls back to the style default and says so in the code check.</div></div>
         <p style="color:var(--ink-3);font-size:13px">${work.sections.length} sections (${imported} from a steel database) · ${work.catalog.length} parts · ${work.company?.logo ? 'logo set' : 'no logo'} · storage: ${esc(app.storage.label)}</p>`;
     },
   };
@@ -180,6 +198,25 @@ export function openSettings(app, tab = 'brand') {
       const pack = libraryToShopPack(work, defaultLibrary());
       download(`${(work.company?.name || 'shop').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-shop-pack.private.json`, JSON.stringify(pack, null, 1), 'application/json');
       toast('Downloading — keep it out of the repo');
+    }
+    if (act === 'resetImports' || act === 'resetBase') {
+      const base = defaultLibrary(), d = baseDiff(work, base), baseKeys = new Set(base.sections.map((s) => s.key));
+      const used = usedKeys().filter((k) => { const s = work.sections.find((x) => x.key === k); return s && (act === 'resetImports' ? isImportedSection(s) : !baseKeys.has(k)); }).length;
+      const falls = used ? ` ${used} of the sizes the open bid uses ${used === 1 ? 'goes' : 'go'} away, so the bid falls back to the style default and is flagged in the code check.` : '';
+      const lose = [];
+      if (d.imported + d.custom) lose.push(`${plural(d.imported + d.custom, 'size', 'sizes')} removed`);
+      if (d.extraParts) lose.push(`${plural(d.extraParts, 'part', 'parts')} removed`);
+      if (d.editedSections + d.editedParts) lose.push(`${plural(d.editedSections + d.editedParts, 'edited row', 'edited rows')} back to factory numbers`);
+      if (d.ratePaths.length) lose.push(`${plural(d.ratePaths.length, 'rate value', 'rate values')} back to factory numbers`);
+      const msg = act === 'resetImports'
+        ? `Remove ${plural(d.imported, 'size', 'sizes')} that came from a steel database? Sizes you added by hand, your parts and your rates stay.${falls}`
+        : `Put sections, parts and rates back to the factory base? ${lose.join(', ')}. Company details and branding stay.${falls}`;
+      if (!(await confirmBox(msg, { ok: act === 'resetImports' ? 'Remove' : 'Reset', danger: true }))) return;
+      const r = resetToBase(work, base, act === 'resetImports' ? 'imports' : 'all');
+      work = r.lib; markDirty(); draw();
+      toast(act === 'resetImports'
+        ? `${plural(r.removed.sections, 'imported size', 'imported sizes')} removed — Save settings to keep it`
+        : `Back to the factory base: ${plural(r.removed.sections, 'size', 'sizes')} and ${plural(r.removed.parts, 'part', 'parts')} removed — Save settings to keep it`, 5000);
     }
     if (act === 'import') {
       const f = await pickFile('.json,application/json'); if (!f) return;

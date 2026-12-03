@@ -201,6 +201,59 @@ export function applyShopPack(lib, pack, { steelDbOpts } = {}) {
   return { lib: out, summary };
 }
 
+// ---------------------------------------------------------------- reset to base
+/** A size that came in from a steel shapes database (keys are minted as DB_<id>). */
+export const isImportedSection = (s) => String(s?.key || '').startsWith('DB_');
+
+/** Paths where `a` differs from `b` (used to count rate values an import moved). */
+function diffPaths(a, b, prefix = '', out = []) {
+  for (const k of Object.keys(a || {})) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    const x = a[k], y = b?.[k];
+    if (isObj(x) && isObj(y)) diffPaths(x, y, path, out);
+    else if (JSON.stringify(x) !== JSON.stringify(y)) out.push(path);
+  }
+  for (const k of Object.keys(b || {})) if (!(k in (a || {}))) out.push(prefix ? `${prefix}.${k}` : k);
+  return out;
+}
+
+/**
+ * Compare the shop library with the factory base: what an import added, what was edited
+ * on top of a factory row, and which rate values moved. Drives the reset preview.
+ */
+export function baseDiff(lib, base) {
+  const byKey = new Map(base.sections.map((s) => [s.key, s]));
+  const byId = new Map(base.catalog.map((p) => [p.id, p]));
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  return {
+    imported: lib.sections.filter(isImportedSection).length,
+    custom: lib.sections.filter((s) => !isImportedSection(s) && !byKey.has(s.key)).length,
+    editedSections: lib.sections.filter((s) => { const b = byKey.get(s.key); return b && !same(s, b); }).length,
+    extraParts: lib.catalog.filter((p) => !byId.has(p.id)).length,
+    editedParts: lib.catalog.filter((p) => { const b = byId.get(p.id); return b && !same(p, b); }).length,
+    ratePaths: diffPaths(lib.rates, base.rates),
+  };
+}
+
+/**
+ * Reset imported private data back to the built-in base. Returns a NEW library:
+ *   'imports' — drop steel-database sizes only; custom sizes, parts and rates stay.
+ *   'all'     — sections, purchased parts and rates go back to the factory rows.
+ * Company details and branding are never touched (that is a different reset).
+ */
+export function resetToBase(lib, base, mode = 'all') {
+  const before = baseDiff(lib, base);
+  const out = JSON.parse(JSON.stringify(lib));
+  if (mode === 'imports') {
+    out.sections = out.sections.filter((s) => !isImportedSection(s));
+    return { lib: out, before, removed: { sections: before.imported, parts: 0 } };
+  }
+  out.sections = JSON.parse(JSON.stringify(base.sections));
+  out.catalog = JSON.parse(JSON.stringify(base.catalog));
+  out.rates = JSON.parse(JSON.stringify(base.rates));
+  return { lib: out, before, removed: { sections: before.imported + before.custom, parts: before.extraParts } };
+}
+
 /** Export the shop-specific parts of a library as a pack (to move to another machine / back up). */
 export function libraryToShopPack(lib, defaults, { includeSections = true } = {}) {
   const diff = (a, b) => { // keys of a that differ from b
