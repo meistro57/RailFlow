@@ -6,7 +6,8 @@
   <img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-333333?style=flat-square&amp;logo=threedotjs">
   <img alt="Local first" src="https://img.shields.io/badge/Local-first-ef762d?style=flat-square">
-  <img alt="Testing" src="https://img.shields.io/badge/tests-38%20%2B%201500--run%20fuzz-526d82?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-e0592a?style=flat-square">
+  <img alt="Testing" src="https://img.shields.io/badge/tests-42%20%2B%201500--run%20fuzz-526d82?style=flat-square">
 </p>
 
 <p align="center"><strong>From the first measurement to the customer proposal.</strong></p>
@@ -376,6 +377,7 @@ railflow/
 │   │   ├── sectionsCSV.js   section CSV export, validated import with preview
 │   │   ├── catalog.js       parts by role, maker fallback, CSV import / export
 │   │   └── rates.js         labor, production, finishes, markups, code bases
+│   ├── version.js           the app version (shown in the header; see CHANGELOG.md)
 │   ├── templates.js         layout questions → rail paths + site context
 │   ├── geometry.js          paths → members, BOM, labor drivers, code-check inputs
 │   ├── estimate.js          BOM + rates → priced estimate; style alternates
@@ -397,6 +399,10 @@ railflow/
 ```
 
 No build step for the app. Edit a `.js` file and refresh — with `serve.py` or `railflow -dev`; a plain `railflow` build serves its embedded copy until you rebuild.
+
+## Versioning
+
+RailFlow uses semantic versioning. The version lives in `js/version.js` and shows in the header next to **Issues** (click it for the [changelog](CHANGELOG.md)) and in Help › About. `package.json` and the Go server's `version` must match — `test/version.test.mjs` fails if they drift. To release: bump all three, add a `CHANGELOG.md` entry, and tag `vX.Y.Z`.
 
 ## Tests
 
