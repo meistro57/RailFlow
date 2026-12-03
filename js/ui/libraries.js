@@ -12,13 +12,45 @@ import { STYLES } from '../state.js';
 import { esc, getPath, setPath, deepClone, money, uid } from '../util.js';
 import { icon } from './icons.js';
 
+// ---- section display: shop notation, not decimals ----
+const SHORT = { tube: 'HSS', mtube: 'Mech tube', pipe: 'Pipe', rtube: 'Round tube', bar: 'Bar', angle: 'Angle', chan: 'Channel', cable: 'Cable' };
+const GAUGE = { 0.028: 22, 0.035: 20, 0.049: 18, 0.065: 16, 0.072: 15, 0.083: 14, 0.095: 13, 0.109: 12, 0.12: 11, 0.134: 10 };
+/** 1.5 -> 1-1/2, 0.1875 -> 3/16; anything not on a 1/64 falls back to .065 style */
+export function frac(v) {
+  if (!(v > 0)) return '';
+  const n64 = Math.round(v * 64);
+  if (Math.abs(n64 - v * 64) > 0.02) return v.toFixed(3).replace(/^0\./, '.');
+  const whole = Math.floor(n64 / 64); let n = n64 - whole * 64, d = 64;
+  while (n && n % 2 === 0) { n /= 2; d /= 2; }
+  return n ? (whole ? `${whole}-${n}/${d}` : `${n}/${d}`) : String(whole);
+}
+/** wall: gauge where it is one (16 ga), else a fraction or decimal */
+export function wall(t) {
+  const g = Object.entries(GAUGE).find(([k]) => Math.abs(+k - t) < 0.0015);
+  if (g && Math.abs(t * 64 - Math.round(t * 64)) > 0.02) return `${g[1]} ga`;
+  return frac(t);
+}
+export function sectionDims(s) {
+  switch (s.shape) {
+    case 'round': return `${s.family === 'pipe' ? (+s.a).toFixed(3).replace(/^0/, '') : frac(s.a)} OD × ${wall(s.t)}`;
+    case 'sqbar': return `${frac(s.a)} sq`;
+    case 'rdbar': return `${frac(s.a)} dia`;
+    case 'flat': return `${frac(Math.min(s.a, s.b))} × ${frac(Math.max(s.a, s.b))}`;
+    case 'cable': return `${frac(s.a)} dia`;
+    default: return `${frac(s.a)} × ${frac(s.b)} × ${wall(s.t)}`;
+  }
+}
+const FAM_ORDER = ['tube', 'mtube', 'pipe', 'rtube', 'bar', 'angle', 'chan', 'cable'];
+const bySize = (x, y) => (FAM_ORDER.indexOf(x.family) - FAM_ORDER.indexOf(y.family)) || (Math.max(x.a, x.b) - Math.max(y.a, y.b)) || (Math.min(x.a, x.b) - Math.min(y.a, y.b)) || ((x.t || 0) - (y.t || 0));
+const srcOf = (s) => (String(s.key).startsWith('DB_') ? 'imported' : s.custom ? 'custom' : 'builtin');
+
 const TABS = [['parts', 'Parts catalog'], ['sections', 'Sections'], ['labor', 'Labor & rates'], ['finish', 'Finishes & markups'], ['data', 'Backup']];
 
 export function openLibraries(app, tab = 'parts') {
   let work = deepClone(app.store.lib);
   let cur = tab; let dirty = false;
   const filt = { role: '', mfr: '', q: '' };
-  const sfilt = { family: '', use: '', q: '' };
+  const sfilt = { family: '', use: '', q: '', src: '', vis: '', mat: '' };
   let secPlan = null; // pending section CSV import (preview)
   const tabsHTML = () => `<div class="tabs" role="tablist">${TABS.map(([k, l]) => `<button data-ltab="${k}" role="tab" aria-selected="${k === cur}">${l}</button>`).join('')}</div>`;
   const api = openDialog({
@@ -31,6 +63,14 @@ export function openLibraries(app, tab = 'parts') {
   const isN = (t) => t === 'num' || t === 'nnum' || t === 'pos';
   const inp = (path, v, t = 'num', w = '') => `<input class="inp ${isN(t) ? 'num' : ''}" data-lp="${path}" data-t="${t}" value="${esc(v ?? '')}" ${isN(t) ? 'inputmode="decimal"' : ''} style="${w}">`;
 
+  /** sections matching the Sections-tab filters (q already lower-cased, spaces removed) */
+  const matchSections = (q) => work.sections.filter((s) => (s.shape !== 'cable' || sfilt.family === 'cable')
+    && (!sfilt.family || s.family === sfilt.family || (sfilt.family === 'rtube' && s.shape === 'round' && s.family === 'tube'))
+    && (!sfilt.use || (s.uses || []).includes(sfilt.use))
+    && (!sfilt.src || srcOf(s) === sfilt.src)
+    && (!sfilt.vis || (sfilt.vis === 'hidden') === !!s.hidden)
+    && (!sfilt.mat || (s.mat || 'steel') === sfilt.mat)
+    && (!q || `${s.key}|${s.name}|${s.grade || ''}|${sectionDims(s)}|${s.a}|${s.b}|${s.t}|${s.source || ''}`.toLowerCase().replace(/×/g, 'x').replace(/\s+/g, '').includes(q)));
   const R = {
     parts() {
       const list = work.catalog.filter((p) => (!filt.role || p.role === filt.role) && (!filt.mfr || p.mfr === filt.mfr) && (!filt.q || `${p.name} ${p.partNo} ${p.mfr}`.toLowerCase().includes(filt.q.toLowerCase())));
@@ -70,27 +110,29 @@ export function openLibraries(app, tab = 'parts') {
           <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" data-do="applySecImport" ${cnt('add') + cnt('update') ? '' : 'disabled'}>Apply ${cnt('add') + cnt('update')} change${cnt('add') + cnt('update') === 1 ? '' : 's'}</button><button class="btn" data-do="cancelSecImport">Cancel</button></div>`;
       }
       const q = sfilt.q.toLowerCase().replace(/\s+/g, ''); // so 1x1 finds 1 x 1
-      const list = work.sections.filter((s) => s.shape !== 'cable' || sfilt.family === 'cable')
-        .filter((s) => (!sfilt.family || s.family === sfilt.family || (sfilt.family === 'rtube' && s.shape === 'round' && s.family === 'tube'))
-          && (!sfilt.use || (s.uses || []).includes(sfilt.use))
-          && (!q || `${s.key}|${s.name}|${s.a}|${s.b}|${s.t}|${s.source || ''}`.toLowerCase().replace(/\s+/g, '').includes(q)));
-      const dims = (s) => (s.shape === 'round' ? `${fx(s.a)} OD × ${fx(s.t)}` : ['sqbar', 'rdbar'].includes(s.shape) ? `${fx(s.a)}` : `${fx(s.a)} × ${fx(s.b)}${s.t ? ` × ${fx(s.t)}` : ''}`);
+      const list = matchSections(q).sort(bySize);
+      const nImp = work.sections.filter((s) => srcOf(s) === 'imported').length, nImpShown = work.sections.filter((s) => srcOf(s) === 'imported' && !s.hidden).length;
+      const dims = sectionDims;
       return `<div class="banner">${icon('book')}<div>Weights and section moduli are <b>computed</b> from the dimensions unless you enter a <b>verified</b> lb/ft or S<sub>x</sub> from a mill or supplier table. Leave $/ft blank to price by weight × $/lb. Built-in sizes keep their geometry; add your own or import a CSV (columns <b>${esc(['key', 'name', 'family', 'shape', 'a', 'b', 't', 'uses', 'stockFt', 'costPerFt', 'wtPerFt', 'Sx', 'source'].join(', '))}</b>; uses separated by <b>;</b>).</div></div>
         <div class="lib-tools">
           <select class="inp" data-sf="family"><option value="">All profiles</option>${Object.entries(FAMILIES).filter(([k]) => k !== 'cable').map(([k, l]) => `<option value="${k}" ${sfilt.family === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
           <select class="inp" data-sf="use"><option value="">All uses</option>${USES.map((u) => `<option ${sfilt.use === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
-          <input class="inp" data-sf="q" placeholder="Search size, e.g. 1x1 or 0.083" value="${esc(sfilt.q)}" style="width:220px">
+          <select class="inp" data-sf="src"><option value="">All sources</option>${[['builtin', 'Built-in'], ['imported', `Imported steel DB (${nImp})`], ['custom', 'Custom']].map(([k, l]) => `<option value="${k}" ${sfilt.src === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select class="inp" data-sf="vis"><option value="">Shown & hidden</option><option value="shown" ${sfilt.vis === 'shown' ? 'selected' : ''}>Shown in pickers</option><option value="hidden" ${sfilt.vis === 'hidden' ? 'selected' : ''}>Hidden</option></select>
+          <select class="inp" data-sf="mat"><option value="">Any material</option>${['steel', 'stainless', 'aluminum'].map((m) => `<option value="${m}" ${sfilt.mat === m ? 'selected' : ''}>${m}</option>`).join('')}</select>
+          <input class="inp" data-sf="q" placeholder="Search, e.g. 1x1, 16ga, A500" value="${esc(sfilt.q)}" style="width:200px">
           <span style="flex:1"></span>
           <button class="btn small" data-do="importSecCSV">${icon('up')}Import CSV</button>
           <button class="btn small" data-do="exportSecCSV">${icon('down')}Export CSV</button>
         </div>
-        <div class="tbl-wrap"><table class="lib-table"><thead><tr><th title="Offered in the size pickers">Show</th><th>Section</th><th>Profile</th><th>a × b × t (in)</th><th>Uses</th><th class="n">lb/ft</th><th class="n">Verified lb/ft</th><th class="n">S<sub>x</sub> in³</th><th class="n">Stock ft</th><th class="n">$/ft override</th><th></th></tr></thead><tbody>
-        ${list.slice(0, 400).map((s) => { const i = work.sections.indexOf(s); const ed = s.custom; return `<tr>
+        ${nImp ? `<div class="note" style="margin:0 0 10px">${nImp} sizes imported from a steel database, ${nImpShown} shown in the size pickers. ${nImpShown < nImp ? '<a href="#" data-do="viewImported">List the imported sizes</a>, search the ones you stock, then <b>Show all matching</b>.' : ''}</div>` : ''}
+        <div class="tbl-wrap"><table class="lib-table sec-table"><thead><tr><th title="Offered in the size pickers">Show</th><th>Section</th><th>Profile</th><th>a × b × t (in)</th><th>Uses</th><th class="n">lb/ft</th><th class="n">Verified lb/ft</th><th class="n">S<sub>x</sub> in³</th><th class="n">Stock ft</th><th class="n">$/ft override</th><th></th></tr></thead><tbody>
+        ${list.slice(0, 400).map((s) => { const i = work.sections.indexOf(s); const src = srcOf(s), ed = src === 'custom'; return `<tr>
           <td><input type="checkbox" data-lp="sections.${i}.hidden" data-t="notbool" ${s.hidden ? '' : 'checked'} aria-label="Show ${esc(s.name)} in pickers"></td>
-          <td>${ed ? inp(`sections.${i}.name`, s.name, 'text', 'min-width:200px') : esc(s.name)}${s.custom ? ' <span class="tag">custom</span>' : ''}${usedBy.has(s.key) ? ' <span class="tag">in this bid</span>' : ''}${s.source ? `<div style="font-size:12px;color:var(--ink-3)">${esc(s.source)}</div>` : ''}</td>
-          <td style="font-size:13px">${esc(FAMILIES[s.family] || s.family)}${s.mat ? `<div style="font-size:12px;color:var(--ink-3)">${esc(s.mat)}${s.grade ? ` · ${esc(s.grade)}` : ''}</div>` : ''}</td>
+          <td>${ed ? inp(`sections.${i}.name`, s.name, 'text', 'min-width:200px') : esc(s.name)}${src !== 'builtin' ? ` <span class="tag">${src}</span>` : ''}${usedBy.has(s.key) ? ' <span class="tag">in this bid</span>' : ''}${s.source ? `<div style="font-size:12px;color:var(--ink-3)">${esc(s.source)}</div>` : ''}</td>
+          <td style="font-size:13px;white-space:nowrap" title="${esc(FAMILIES[s.family] || s.family)}">${esc(SHORT[s.family] || s.family)}${s.mat ? `<div style="font-size:12px;color:var(--ink-3)">${esc(s.mat)}${s.grade ? ` · ${esc(s.grade)}` : ''}</div>` : ''}</td>
           <td class="num" style="white-space:nowrap">${ed && s.shape !== 'cable' ? `${inp(`sections.${i}.a`, s.a, 'pos', 'width:58px')}${['round', 'sqbar', 'rdbar'].includes(s.shape) ? '' : ` × ${inp(`sections.${i}.b`, s.b, 'pos', 'width:58px')}`}${['rect', 'round', 'chan', 'angle'].includes(s.shape) ? ` × ${inp(`sections.${i}.t`, s.t, 'pos', 'width:62px')}` : ''}` : esc(dims(s))}</td>
-          <td style="color:var(--ink-3);font-size:13px">${esc((s.uses || []).join(', '))}</td>
+          <td style="color:var(--ink-3);font-size:12.5px;max-width:150px">${esc((s.uses || []).join(' · '))}</td>
           <td class="n num">${weightPerFt(s).toFixed(2)} <span class="tag">${isVerified(s, 'wtPerFt') ? 'verified' : 'calc'}</span></td>
           <td class="n">${s.shape === 'cable' ? '' : inp(`sections.${i}.wtPerFt`, s.wtPerFt, 'nnum', 'width:70px;text-align:right')}</td>
           <td class="n">${s.shape === 'cable' ? '' : `${inp(`sections.${i}.Sx`, s.Sx, 'nnum', 'width:70px;text-align:right')}<div style="font-size:12px;color:var(--ink-3)">${screenable(s) ? `calc ${sectionModulus({ ...s, Sx: null }).toFixed(3)}` : 'not screened'}</div>`}</td>
@@ -191,9 +233,9 @@ export function openLibraries(app, tab = 'parts') {
       if (work.sections.some((s) => s.name.trim().toLowerCase() === r.section.name.toLowerCase())) { toast('A section with that name already exists'); return; }
       work.sections.push({ ...r.section, custom: true }); markDirty(); draw(); toast(`Added ${r.section.name}${r.warnings.length ? ' — ' + r.warnings[0] : ''}`, r.warnings.length ? 5000 : 2600);
     }
+    if (act === 'viewImported') { Object.assign(sfilt, { src: 'imported', vis: '', q: '' }); draw(); return; }
     if (act === 'showAll' || act === 'hideAll') {
-      const q = sfilt.q.toLowerCase().replace(/\s+/g, '');
-      const hit = work.sections.filter((s) => s.shape !== 'cable' && (!sfilt.family || s.family === sfilt.family) && (!sfilt.use || (s.uses || []).includes(sfilt.use)) && (!q || `${s.key}|${s.name}|${s.a}|${s.b}|${s.t}|${s.source || ''}`.toLowerCase().replace(/\s+/g, '').includes(q)));
+      const hit = matchSections(sfilt.q.toLowerCase().replace(/\s+/g, ''));
       for (const s of hit) s.hidden = act === 'hideAll';
       markDirty(); draw(); return;
     }
