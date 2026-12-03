@@ -12,7 +12,7 @@ import { STYLES } from '../state.js';
 import { esc, getPath, setPath, deepClone, money, uid } from '../util.js';
 import { icon } from './icons.js';
 
-const TABS = [['parts', 'Parts catalog'], ['sections', 'Sections'], ['labor', 'Labor & rates'], ['finish', 'Finishes, markups & company'], ['data', 'Backup']];
+const TABS = [['parts', 'Parts catalog'], ['sections', 'Sections'], ['labor', 'Labor & rates'], ['finish', 'Finishes & markups'], ['data', 'Backup']];
 
 export function openLibraries(app, tab = 'parts') {
   let work = deepClone(app.store.lib);
@@ -84,10 +84,11 @@ export function openLibraries(app, tab = 'parts') {
           <button class="btn small" data-do="importSecCSV">${icon('up')}Import CSV</button>
           <button class="btn small" data-do="exportSecCSV">${icon('down')}Export CSV</button>
         </div>
-        <div class="tbl-wrap"><table class="lib-table"><thead><tr><th>Section</th><th>Profile</th><th>a × b × t (in)</th><th>Uses</th><th class="n">lb/ft</th><th class="n">Verified lb/ft</th><th class="n">S<sub>x</sub> in³</th><th class="n">Stock ft</th><th class="n">$/ft override</th><th></th></tr></thead><tbody>
-        ${list.map((s) => { const i = work.sections.indexOf(s); const ed = s.custom; return `<tr>
+        <div class="tbl-wrap"><table class="lib-table"><thead><tr><th title="Offered in the size pickers">Show</th><th>Section</th><th>Profile</th><th>a × b × t (in)</th><th>Uses</th><th class="n">lb/ft</th><th class="n">Verified lb/ft</th><th class="n">S<sub>x</sub> in³</th><th class="n">Stock ft</th><th class="n">$/ft override</th><th></th></tr></thead><tbody>
+        ${list.slice(0, 400).map((s) => { const i = work.sections.indexOf(s); const ed = s.custom; return `<tr>
+          <td><input type="checkbox" data-lp="sections.${i}.hidden" data-t="notbool" ${s.hidden ? '' : 'checked'} aria-label="Show ${esc(s.name)} in pickers"></td>
           <td>${ed ? inp(`sections.${i}.name`, s.name, 'text', 'min-width:200px') : esc(s.name)}${s.custom ? ' <span class="tag">custom</span>' : ''}${usedBy.has(s.key) ? ' <span class="tag">in this bid</span>' : ''}${s.source ? `<div style="font-size:12px;color:var(--ink-3)">${esc(s.source)}</div>` : ''}</td>
-          <td style="font-size:13px">${esc(FAMILIES[s.family] || s.family)}</td>
+          <td style="font-size:13px">${esc(FAMILIES[s.family] || s.family)}${s.mat ? `<div style="font-size:12px;color:var(--ink-3)">${esc(s.mat)}${s.grade ? ` · ${esc(s.grade)}` : ''}</div>` : ''}</td>
           <td class="num" style="white-space:nowrap">${ed && s.shape !== 'cable' ? `${inp(`sections.${i}.a`, s.a, 'pos', 'width:58px')}${['round', 'sqbar', 'rdbar'].includes(s.shape) ? '' : ` × ${inp(`sections.${i}.b`, s.b, 'pos', 'width:58px')}`}${['rect', 'round', 'chan', 'angle'].includes(s.shape) ? ` × ${inp(`sections.${i}.t`, s.t, 'pos', 'width:62px')}` : ''}` : esc(dims(s))}</td>
           <td style="color:var(--ink-3);font-size:13px">${esc((s.uses || []).join(', '))}</td>
           <td class="n num">${weightPerFt(s).toFixed(2)} <span class="tag">${isVerified(s, 'wtPerFt') ? 'verified' : 'calc'}</span></td>
@@ -96,7 +97,7 @@ export function openLibraries(app, tab = 'parts') {
           <td class="n">${inp(`sections.${i}.stockFt`, s.stockFt, 'num', 'width:60px;text-align:right')}</td><td class="n">${inp(`sections.${i}.costPerFt`, s.costPerFt, 'nnum', 'width:80px;text-align:right')}</td>
           <td>${s.custom ? `<button class="x-btn" data-delsec="${esc(s.key)}" aria-label="Delete section">${icon('trash')}</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table></div>
-        <p style="color:var(--ink-3);font-size:13px">${list.length} of ${work.sections.length} sections shown. Rotating a member (face ↔ depth) is done per bid in the Members step.</p>
+        <p style="color:var(--ink-3);font-size:13px">${list.length} of ${work.sections.length} sections match${list.length > 400 ? ' (first 400 listed — narrow the filter)' : ''}. ${work.sections.filter((x) => x.hidden).length} hidden from the pickers. <a href="#" data-do="showAll">Show all ${list.length} matching</a> · <a href="#" data-do="hideAll">Hide all ${list.length} matching</a>. Rotating a member (face ↔ depth) is done per bid in the Members step.</p>
         <div class="group"><h3>Add a section</h3><div class="formgrid">
           <div class="q"><label>Name</label><input class="inp" id="ns_name" placeholder="1 x 1 x 11ga tube"></div>
           <div class="q"><label>Shape</label><select class="inp" id="ns_shape">${[['rect', 'Rect / square tube'], ['round', 'Round pipe / tube'], ['sqbar', 'Square bar'], ['rdbar', 'Round bar'], ['flat', 'Flat bar'], ['angle', 'Angle'], ['chan', 'Channel']].filter(([k]) => SHAPES.includes(k)).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
@@ -133,14 +134,13 @@ export function openLibraries(app, tab = 'parts') {
     },
     finish() {
       const r = work.rates;
-      return `<div class="group"><h3>Finishes</h3><table class="lib-table"><thead><tr><th>Finish</th><th class="n">$/lb</th><th class="n">$/sq ft</th><th class="n">Minimum $</th></tr></thead><tbody>
-        ${Object.entries(r.finish).map(([k, v]) => `<tr><td>${esc(v.name)}</td><td class="n">${inp(`rates.finish.${k}.perLb`, v.perLb, 'num', 'width:80px;text-align:right')}</td><td class="n">${inp(`rates.finish.${k}.perSqft`, v.perSqft, 'num', 'width:80px;text-align:right')}</td><td class="n">${inp(`rates.finish.${k}.minCharge`, v.minCharge, 'num', 'width:90px;text-align:right')}</td></tr>`).join('')}
+      return `<div class="group"><h3>Finishes</h3><table class="lib-table"><thead><tr><th>Finish</th><th class="n">$/lb</th><th class="n">Weight ×</th><th class="n">$/sq ft</th><th class="n">Minimum $</th></tr></thead><tbody>
+        ${Object.entries(r.finish).map(([k, v]) => `<tr><td>${esc(v.name)}</td><td class="n">${inp(`rates.finish.${k}.perLb`, v.perLb, 'num', 'width:80px;text-align:right')}</td><td class="n">${inp(`rates.finish.${k}.weightFactor`, v.weightFactor ?? 1, 'num', 'width:64px;text-align:right')}</td><td class="n">${inp(`rates.finish.${k}.perSqft`, v.perSqft, 'num', 'width:80px;text-align:right')}</td><td class="n">${inp(`rates.finish.${k}.minCharge`, v.minCharge, 'num', 'width:90px;text-align:right')}</td></tr>`).join('')}
         </tbody></table></div>
         <div class="group"><h3>Default markups <span class="sub">for new bids</span></h3><div class="formgrid">
           ${Object.entries({ materialPct: 'Material markup %', overheadPct: 'Labor overhead %', contingencyPct: 'Contingency %', profitPct: 'Profit %', taxOnMaterialPct: 'Sales tax on material %' }).map(([k, l]) => `<div class="q"><label>${l}</label>${inp(`rates.markup.${k}`, r.markup[k])}</div>`).join('')}</div>
           <div class="help" style="font-size:13px;color:var(--ink-3);margin-top:8px">The open bid keeps its own markups (Review step). <a href="#" data-do="applyMarkup">Apply these to the open bid</a></div></div>
-        <div class="group"><h3>Company <span class="sub">proposal header</span></h3><div class="formgrid">
-          ${[['name', 'Company name'], ['address', 'Address'], ['phone', 'Phone'], ['email', 'Email']].map(([k, l]) => `<div class="q"><label>${l}</label>${inp(`company.${k}`, (work.company || {})[k], 'text')}</div>`).join('')}</div></div>
+        <div class="group"><h3>Company & branding</h3><p style="margin:0">Company details, logo, colors and report wording are in <a href="#" data-do="openSettings">Settings &amp; branding</a>.</p></div>
         <div class="group"><h3>Default clarifications & exclusions</h3><textarea class="inp" rows="7" data-lp="rates.clarifications" data-t="text">${esc(r.clarifications)}</textarea></div>`;
     },
     data() {
@@ -191,6 +191,12 @@ export function openLibraries(app, tab = 'parts') {
       if (work.sections.some((s) => s.name.trim().toLowerCase() === r.section.name.toLowerCase())) { toast('A section with that name already exists'); return; }
       work.sections.push({ ...r.section, custom: true }); markDirty(); draw(); toast(`Added ${r.section.name}${r.warnings.length ? ' — ' + r.warnings[0] : ''}`, r.warnings.length ? 5000 : 2600);
     }
+    if (act === 'showAll' || act === 'hideAll') {
+      const q = sfilt.q.toLowerCase().replace(/\s+/g, '');
+      const hit = work.sections.filter((s) => s.shape !== 'cable' && (!sfilt.family || s.family === sfilt.family) && (!sfilt.use || (s.uses || []).includes(sfilt.use)) && (!q || `${s.key}|${s.name}|${s.a}|${s.b}|${s.t}|${s.source || ''}`.toLowerCase().replace(/\s+/g, '').includes(q)));
+      for (const s of hit) s.hidden = act === 'hideAll';
+      markDirty(); draw(); return;
+    }
     if (act === 'exportSecCSV') exportBox('Sections CSV', 'railflow-sections.csv', sectionsToCSV(work.sections), 'text/csv');
     if (act === 'importSecCSV') {
       const f = await pickFile('.csv,text/csv'); if (!f) return;
@@ -203,6 +209,7 @@ export function openLibraries(app, tab = 'parts') {
       const r = applySectionImport(work.sections, secPlan); work.sections = r.sections; secPlan = null; markDirty(); draw();
       toast(`Sections: ${r.added} added, ${r.updated} updated${r.rejected ? `, ${r.rejected} rejected` : ''}. Save library to keep them.`, 4500);
     }
+    if (act === 'openSettings') { if (dirty && !window.confirm('Leave Libraries without saving?')) return; app.openSettings('brand'); return; }
     if (act === 'applyMarkup') { app.store.mutate((p) => { p.markup = { ...work.rates.markup }; }); toast('Markups applied to this bid'); }
     if (act === 'exportLib') exportBox('Library JSON', 'railflow-library.json', JSON.stringify(work, null, 1), 'application/json');
     if (act === 'importLib') {
@@ -222,6 +229,7 @@ export function openLibraries(app, tab = 'parts') {
     if (t === 'nnum') { v = String(v).trim() === '' ? null : parseFloat(String(v).replace(/[$,]/g, '')); if (v !== null && !isFinite(v)) { el.classList.add('bad'); return; } }
     if (t === 'pos') { v = parseFloat(String(v).replace(/[$,]/g, '')); if (!(v > 0)) { el.classList.add('bad'); return; } }
     if (t === 'bool') v = v === 'true';
+    if (t === 'notbool') v = !el.checked;
     const sm = path.match(/^sections\.(\d+)\.(a|b|t|wtPerFt|Sx|name)$/);
     if (sm) { // re-validate the whole section before accepting a geometry / property edit
       const sec = work.sections[+sm[1]], trial = validateSection({ ...sec, [sm[2]]: v });
