@@ -5,7 +5,7 @@ import { createStorage } from './storage.js';
 import { defaultLibrary, newProject, normalizeProject, normalizeLibrary, createStore, FINISH_COLORS, STYLES } from './state.js';
 import { resolveLayout, TEMPLATES } from './templates.js';
 import { buildModel } from './geometry.js';
-import { estimate, compareStyles } from './estimate.js';
+import { estimate, compareStyles, compareLooks } from './estimate.js';
 import { codeCheck, checkSummary } from './codecheck.js';
 import { Viewer3D } from './viewer3d.js';
 import { PlanView } from './plan2d.js';
@@ -30,7 +30,7 @@ function recompute({ refit = false } = {}) {
   app.model = buildModel(p, lib, app.layout);
   app.est = estimate(p, lib, app.model);
   app.checks = codeCheck(p, lib, app.model);
-  app._cmp = null;
+  app._cmp = null; app._cmpLooks = null;
   const fc = FINISH_COLORS[p.system.color] || FINISH_COLORS.black;
   app.viewer.setFinish(fc.hex, fc.metal, fc.rough);
   const rf = refit || app.refitNext || !app.viewer.userMoved; app.refitNext = false;
@@ -44,6 +44,7 @@ function recompute({ refit = false } = {}) {
   app.wizard.afterModel();
 }
 app.compareRows = () => (app._cmp ||= compareStyles(app.store.project, app.store.lib, resolveLayout));
+app.compareLooks = () => (app._cmpLooks ||= compareLooks(app.store.project, app.store.lib, resolveLayout));
 
 let raf = 0, flags = {};
 function schedule(what) {

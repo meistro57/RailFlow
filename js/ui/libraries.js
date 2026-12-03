@@ -12,6 +12,7 @@ import { STYLES } from '../state.js';
 import { esc, getPath, setPath, deepClone, money, uid } from '../util.js';
 import { icon } from './icons.js';
 
+const ORN_LABELS = { ring: 'Rolled ring', rung: 'Rung', arch: 'Bent arch (pair of legs)', belly: 'Belly bar, bent', loop: 'Racetrack loop', lozenge: 'Lozenge', twist: 'Twisted section', shortPicket: 'Short picket', quatrefoil: 'Rolled quatrefoil', scroll: 'Frieze scroll', rolled: 'Rolled rail (per bay)' };
 const TABS = [['parts', 'Parts catalog'], ['sections', 'Sections'], ['labor', 'Labor & rates'], ['finish', 'Finishes & markups'], ['data', 'Backup']];
 
 export function openLibraries(app, tab = 'parts') {
@@ -123,6 +124,8 @@ export function openLibraries(app, tab = 'parts') {
           ${f('Stair multiplier', 'rates.production.stairFactor', pr.stairFactor, '×')}${f('Ramp multiplier', 'rates.production.rampFactor', pr.rampFactor, '×')}
           ${f('Per post', 'rates.production.fabPerPost', pr.fabPerPost)}${f('Per corner / junction', 'rates.production.fabPerCorner', pr.fabPerCorner)}${f('Per gate', 'rates.production.fabPerGate', pr.fabPerGate)}
           ${f('Handrail per LF', 'rates.production.fabHandrailPerLF', pr.fabHandrailPerLF)}${f('Per bracket', 'rates.production.fabPerBracket', pr.fabPerBracket)}${f('Per casting', 'rates.production.fabPerCasting', pr.fabPerCasting)}</div></div>
+        <div class="group"><h3>Look-book ornament <span class="sub">hours per piece, on top of the per-LF rate</span></h3><div class="formgrid">
+          ${Object.entries(ORN_LABELS).map(([k, l]) => f(l, `rates.production.fabOrn.${k}`, pr.fabOrn?.[k] ?? 0, 'hr')).join('')}</div></div>
         <div class="group"><h3>Field install <span class="sub">hours</span></h3><div class="formgrid">
           ${f('Per LF of railing', 'rates.production.installPerLF', pr.installPerLF)}
           ${Object.keys(pr.installPerPost).map((k) => f(`Per post — ${k}`, `rates.production.installPerPost.${k}`, pr.installPerPost[k])).join('')}
@@ -152,6 +155,7 @@ export function openLibraries(app, tab = 'parts') {
         <p style="color:var(--ink-3);font-size:13px;margin-top:16px">${work.catalog.length} parts · ${work.sections.length} sections · storage: ${esc(app.storage.label)}</p>`;
     },
   };
+
 
   const draw = () => {
     root.querySelector('.tabs').outerHTML = tabsHTML();

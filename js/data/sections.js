@@ -108,7 +108,7 @@ const RAW = [
   sqbar('SQ1/2', '1/2" square bar', 0.5,   ['picket', 'hbar']),
   sqbar('SQ5/8', '5/8" square bar', 0.625, ['picket', 'hbar']),
   sqbar('SQ3/4', '3/4" square bar', 0.75,  ['picket', 'hbar']),
-  rdbar('RD1/2', '1/2" round bar',  0.5,   ['picket', 'hbar']),
+  rdbar('RD1/2', '1/2" round bar',  0.5,   ['picket', 'hbar', 'orn']),
   rdbar('RD5/8', '5/8" round bar',  0.625, ['picket', 'hbar']),
   rdbar('RD3/4', '3/4" round bar',  0.75,  ['picket', 'hbar']),
   sqbar('SQ1',   '1" square bar',   1,     ['picket', 'hbar', 'post']),
@@ -125,6 +125,12 @@ const RAW = [
   flat('FB1/4x3CAP', 'Flat bar 1/4 x 3 (cap, flat)', 0.25, 3, ['rail']),
   flat('FB3/8x3CAP', 'Flat bar 3/8 x 3 (cap, flat)', 0.375, 3, ['rail']),
   chan('CH1.5x.5x1/8', 'Picket channel 1-1/2 x 1/2 x 1/8', 0.5, 1.5, 0.125, ['rail']),
+  // ---- Ornamental stock: rolled / bent pieces (rings, rungs, loops, scrolls) and cap rail ----
+  flat('FB1/4x1/2',  'Flat bar 1/4 x 1/2',     0.5, 0.25,  ['hbar', 'orn']),
+  flat('FB1/2x1',    'Flat bar 1/2 x 1',       1,   0.5,   ['picket', 'orn']),
+  // Formed steel cap rail that sits on a picket-channel top rail. Weight is an estimate from a
+  // 1/8" formed profile — enter the supplier's lb/ft (or $/ft) in Libraries › Sections.
+  chan('CAP2.25', 'Cap rail 2-1/4" wide (formed)', 1.0, 2.25, 0.125, ['cap']),
   // ---- Angle (a = vertical / in-plane leg, b = out-of-plane leg). Bends about a
   // non-principal axis, so the bending screen reports angles as not evaluated. ----
   angle('L1x1x1/8',      'Angle 1 x 1 x 1/8',             1,   1,   0.125,  ['rail', 'frame']),
