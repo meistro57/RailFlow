@@ -5,6 +5,23 @@ All notable changes to RailFlow. Versions follow [semantic versioning](https://s
 **major** = anything that changes a saved bid's price or breaks a saved file.
 The version shows in the app header next to **Issues**.
 
+## [1.4.0] — 2026-12-03
+
+### Added
+- **Look book** on the Style step: 22 ready-made ornamental designs (front fence, round and lancet arch, belly baluster, ring band, quatrefoil band, double band, racetrack loop, lozenge, cast fleur insert, knuckle, forged spindle, twisted, plain, modern horizontal, scroll frieze, belly arch, cast scroll panel, scroll baluster, basket twist, panel baluster, quatrefoil frieze). Each card has a bay elevation and this layout's price.
+  - A look sets the frame (HSS 2×2×3/16 posts at 5'-9", cap rail over a picket channel, channel bottom rail 3" clear), the pickets and their spacing, and adds its ornament bay by bay in 3D, raked on stairs.
+  - Takeoff: rolled and bent pieces as 1/4 × 1/2 flat or 1/2" round bar by the foot plus shop hours per piece (Libraries › Labor & rates › Look-book ornament); castings as parts, with the right kind picked per look (cast / ring / forged knuckle, fleur insert vs scroll panel, spindle / S-scroll / panel baluster).
+  - New parts roles with placeholder prices: knuckle, spear point, quatrefoil, cast insert / scroll panel, feature baluster.
+- **Cap rail** on the top rail (Members step). Guard height is measured to the top of the cap. The top-rail screen checks the cap and rail together, welded.
+- Sections: flat bar 1/4 × 1/2 and 1/2 × 1, formed cap rail 2-1/4" (estimated weight — enter the supplier's), and `cap` / `orn` uses.
+
+### Changed
+- **Opening check for looks** measures the real infill — bars, curves, rails and castings (by outline) — and only calls an opening too wide when it stays that wide for a full sphere of height. A note reminds you to confirm openings inside castings with the maker.
+- The Review step's alternates price the current style as built (it used to reset members to the style defaults).
+
+### Fixed
+- Horizontal bars with a bottom rail reported the wrong opening under the rail (bar spacing plus rail height instead of the gap under the rail).
+
 ## [1.3.0] — 2026-12-03
 
 ### Added

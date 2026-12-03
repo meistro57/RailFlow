@@ -6,6 +6,7 @@ import { STYLE_DEFAULTS } from './data/sections.js';
 import { defaultSections } from './data/sections.js';
 import { defaultCatalog } from './data/catalog.js';
 import { defaultRates, CODE_BASES } from './data/rates.js';
+import { LOOKS, LOOK_FRAME } from './data/looks.js';
 import { uid, todayISO, deepClone, setPath, getPath } from './util.js';
 
 export const FINISH_COLORS = {
@@ -48,10 +49,10 @@ export function newProject(lib, template = 'stoop') {
     code: { basis: 'IRC2021' },
     layout: { template, mode: 'template', params: { [template]: { ...t.defaults } }, custom: null },
     system: {
-      style: 'picket', material: 'steel',
+      style: 'picket', look: '', material: 'steel',
       guardHeight: CODE_BASES.IRC2021.guardHeight, stairGuardHeight: CODE_BASES.IRC2021.stairGuardHeight, bottomGap: 3.5,
       gap: sd.gap, cableSpacing: 3,
-      post: sd.post, postSpacing: sd.spacing, top: sd.top, bottom: sd.bottom, infill: sd.infill, postTops: 'under',
+      post: sd.post, postSpacing: sd.spacing, top: sd.top, cap: 'none', bottom: sd.bottom, infill: sd.infill, postTops: 'under',
       orient: { post: 'std', top: 'std', bottom: 'std', infill: 'std', gateFrame: 'std' },
       orn: { collars: true, basketEvery: 3, scrolls: 2, finials: true },
       handrail: { mode: 'stairs', section: 'P1.5STD', height: 36, ends: 'return', bracketSpacing: 48 },
@@ -88,6 +89,8 @@ export function applyCodeBasis(p, newKey, oldKey = 'IRC2021') {
 export function applyStyle(sys, style) {
   const d = STYLE_DEFAULTS[style];
   sys.style = style;
+  sys.look = '';
+  sys.cap = 'none';
   if (!d) return;
   if (d.post !== 'none') sys.post = d.post;
   if (d.top !== 'none') sys.top = d.top;
@@ -97,6 +100,20 @@ export function applyStyle(sys, style) {
   if (d.gap) sys.gap = d.gap;
   sys.postTops = style === 'ornamental' ? 'above' : 'under';
   if (style === 'cable') sys.cableSpacing = 3;
+}
+
+/**
+ * Apply a look-book design: its base style, the shared frame (posts, cap over channel,
+ * channel bottom rail, 5'-9" bays, 3" clear) and its pickets. Keeps layout, guard
+ * heights, mounting, material and finish; sets the color to black.
+ */
+export function applyLook(sys, key) {
+  const L = LOOKS[key];
+  if (!L) { sys.look = ''; return; }
+  applyStyle(sys, L.style);
+  const F = LOOK_FRAME;
+  Object.assign(sys, { look: key, post: F.post, top: F.top, cap: F.cap, bottom: F.bottom, infill: L.infill, gap: L.gap, postSpacing: F.spacing, bottomGap: F.bottomGap, postTops: 'under', color: 'black' });
+  sys.orient = { ...(sys.orient || {}), post: 'std', top: 'std', bottom: 'std', infill: L.orient || 'std' };
 }
 
 /** Make sure older / imported projects have every field the UI expects. */
