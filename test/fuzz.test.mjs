@@ -1,5 +1,5 @@
 // filename: test/fuzz.test.mjs
-// Property test: 1,500 random questionnaires across every template, style,
+// Property test: 1,500 random questionnaires across every template, style, look-book design,
 // mounting, material, code basis and handrail mode (plus random gates).
 // Every run must price to finite numbers with no inverted posts and no throws.
 import test from 'node:test';
@@ -8,7 +8,8 @@ import { TEMPLATES, resolveLayout } from '../js/templates.js';
 import { buildModel } from '../js/geometry.js';
 import { estimate } from '../js/estimate.js';
 import { codeCheck } from '../js/codecheck.js';
-import { defaultLibrary, newProject, applyStyle, STYLES } from '../js/state.js';
+import { defaultLibrary, newProject, applyStyle, applyLook, STYLES } from '../js/state.js';
+import { LOOK_KEYS } from '../js/data/looks.js';
 
 const RUNS = 1500;
 const lib = defaultLibrary();
@@ -22,6 +23,7 @@ test(`${RUNS} random questionnaires price cleanly`, () => {
     const t = pick(Object.keys(TEMPLATES).filter((k) => k !== 'custom'));
     const p = newProject(lib, t);
     applyStyle(p.system, pick(Object.keys(STYLES)));
+    if (rnd() > 0.6) applyLook(p.system, pick(LOOK_KEYS));
     p.system.mounting = pick(['top-plate', 'side-fascia', 'core-drilled', 'embedded']);
     p.system.handrail.mode = pick(['none', 'stairs', 'all']);
     p.system.postTops = pick(['under', 'above']);
@@ -34,7 +36,7 @@ test(`${RUNS} random questionnaires price cleanly`, () => {
       else if (q.type === 'toggle') prm[q.key] = rnd() > 0.3;
     }
     p.layout.params[t] = prm;
-    const tag = `run ${i}: ${t}/${p.system.style}/${p.system.mounting}`;
+    const tag = `run ${i}: ${t}/${p.system.style}${p.system.look ? `:${p.system.look}` : ''}/${p.system.mounting}`;
     try {
       const L = resolveLayout(p);
       const lv = buildModel(p, lib, L).legs.filter((l) => l.kind === 'level' && l.guard && !l.wallRail);

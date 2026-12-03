@@ -2,7 +2,9 @@
 // The questionnaire: nine short steps that drive the model live.
 
 import { TEMPLATES } from '../templates.js';
-import { STYLES, FINISH_COLORS, applyStyle, applyCodeBasis } from '../state.js';
+import { STYLES, FINISH_COLORS, applyStyle, applyLook, applyCodeBasis } from '../state.js';
+import { LOOKS, LOOK_KEYS, lookSpec } from '../data/looks.js';
+import { lookThumb } from './lookthumbs.js';
 import { BASE_PLATES, weightPerFt, isRound, isOrientable, fitsMaterial } from '../data/sections.js';
 import { MANUFACTURERS, ROLES } from '../data/catalog.js';
 import { CODE_BASES } from '../data/rates.js';
@@ -120,6 +122,7 @@ export class Wizard {
         } else { p.layout.template = arg; p.layout.mode = 'template'; p.layout.params[arg] = { ...TEMPLATES[arg].defaults, ...(p.layout.params[arg] || {}) }; }
       }, true); break;
       case 'style': run((p) => applyStyle(p.system, arg)); break;
+      case 'look': run((p) => { if (arg) applyLook(p.system, arg); else p.system.look = ''; }); break;
       case 'toCustom': run((p) => { p.layout.custom = this.customFromCurrent(); p.layout.mode = 'custom'; }); break;
       case 'toTemplate': run((p) => { p.layout.mode = 'template'; if (p.layout.template === 'custom') p.layout.template = 'stoop'; }, true); break;
       case 'resetParams': run((p) => { p.layout.params[p.layout.template] = { ...TEMPLATES[p.layout.template].defaults }; }, true); break;
@@ -166,7 +169,7 @@ export class Wizard {
     const mat = this.sys.material;
     // Only sizes that exist in the job's material (imported supplier sizes carry one);
     // a size already chosen stays listed so switching material never blanks a select.
-    const sys = this.sys, picked = new Set([sys.post, sys.top, sys.bottom, sys.infill, sys.gateFrame, sys.handrail?.section]);
+    const sys = this.sys, picked = new Set([sys.post, sys.top, sys.cap, sys.bottom, sys.infill, sys.gateFrame, sys.handrail?.section]);
     const famOrder = ['tube', 'mtube', 'pipe', 'rtube', 'bar', 'angle', 'chan', 'cable'];
     const list = this.lib.sections.filter((s) => s.uses.includes(use) && ((fitsMaterial(s, mat) && !s.hidden) || picked.has(s.key)))
       .sort((x, y) => (famOrder.indexOf(x.family) - famOrder.indexOf(y.family)) || (Math.max(x.a, x.b) - Math.max(y.a, y.b)) || (Math.min(x.a, x.b) - Math.min(y.a, y.b)) || ((x.t || 0) - (y.t || 0)));
@@ -286,11 +289,19 @@ export class Wizard {
     const cmp = this.app.compareRows();
     const price = (k) => { const r = cmp?.find((x) => x.style === k); return r ? money(r.total) : ''; };
     const sys = this.sys, st = sys.style;
+    const look = sys.look && LOOKS[sys.look] && ['picket', 'ornamental', 'horizontal'].includes(st) ? LOOKS[sys.look] : null;
     let opts = '';
+    if (look) {
+      const S = (k) => this.lib.sections.find((x) => x.key === k);
+      opts += `<div class="look-spec"><div class="lt">${lookThumb(sys.look)}</div><div><b>${String(look.no).padStart(2, '0')} ${esc(look.name)}</b>
+        <table class="spec"><tbody>${lookSpec(look, sys, S).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
+        ${look.note ? `<div class="help" style="color:var(--warn)">${esc(look.note)}</div>` : ''}
+        <button class="btn small ghost" data-act="look" data-arg="">Clear the look (keep these members)</button></div></div>`;
+    }
     if (st === 'picket' || st === 'ornamental') opts += fSelect('system.infill', 'Picket', this.secOptions('picket')) + this.orientSeg('infill', this.sys.infill) + fRange('system.gap', 'Max clear between pickets', { min: 2.5, max: 4.375, step: 0.0625, fmt: inch, fmtKey: 'inch', help: 'Code: under 4" on level runs. Pickets are spaced evenly in every bay.' });
     if (st === 'horizontal') opts += fSelect('system.infill', 'Horizontal bar', this.secOptions('hbar')) + this.orientSeg('infill', this.sys.infill) + fRange('system.gap', 'Max clear between bars', { min: 2.5, max: 4.375, step: 0.0625, fmt: inch, fmtKey: 'inch' });
     if (st === 'cable') opts += fSelect('system.infill', 'Cable', this.secOptions('cable')) + fRange('system.cableSpacing', 'Cable spacing (clear)', { min: 2.5, max: 3.5, step: 0.125, fmt: inch, fmtKey: 'inch', help: 'Tensioned cable deflects; most makers want ~3" or less.' });
-    if (st === 'ornamental') opts += `<div class="group" style="padding-bottom:4px"><h3>Ornamental details</h3>${fToggle('system.orn.collars', 'Collars top & bottom of each picket')}${fToggle('system.orn.finials', 'Finials on posts', { help: 'Posts run above the top rail.' })}</div>
+    if (st === 'ornamental' && !look) opts += `<div class="group" style="padding-bottom:4px"><h3>Ornamental details</h3>${fToggle('system.orn.collars', 'Collars top & bottom of each picket')}${fToggle('system.orn.finials', 'Finials on posts', { help: 'Posts run above the top rail.' })}</div>
       ${fSeg('system.orn.basketEvery', 'Basket every', [[0, 'None'], [2, '2nd'], [3, '3rd'], [4, '4th']], { num: true })}
       ${fSeg('system.orn.scrolls', 'Scrolls per bay', [[0, 'None'], [2, 'Two'], [4, 'Four']], { num: true })}`;
     if (['picket', 'ornamental', 'mesh'].includes(st)) opts += fRange('system.bottomGap', 'Gap under bottom rail', { min: 1.5, max: 4, step: 0.125, fmt: inch, fmtKey: 'inch' });
@@ -298,7 +309,25 @@ export class Wizard {
     if (st === 'frameless') opts += `<div class="info">Frameless: continuous base shoe and cap rail, panels split at 4 ft max. No posts. Shoe and cap are priced per foot in Hardware.</div>`;
     if (st === 'mesh') opts += `<div class="info">Mesh or perforated panels set between posts and rails. Panel material is priced per sq ft in Hardware.</div>`;
     return cards('system.style', Object.entries(STYLES).map(([k, s]) => ({ v: k, title: s.name, blurb: s.blurb, thumb: styleThumb(k), price: price(k) })).map((x) => x), { cls: 'cards' }).replace(/data-v="([^"]+)"/g, 'data-act="style" data-arg="$1" data-v="$1"').replace('data-bind="system.style" data-kind="seg"', '')
-      + `<div class="group"><h3>${esc(STYLES[st].name)} options</h3>${opts || '<div class="help">No extra options for this style.</div>'}</div>`;
+      + `<div class="group"><h3>${esc(STYLES[st].name)} options</h3>${opts || '<div class="help">No extra options for this style.</div>'}</div>`
+      + this.lookBook();
+  }
+
+  /** The look book: 22 ready-made designs. Prices fill in after the step draws. */
+  lookBook() {
+    const cur = this.sys.look;
+    const cmp = this.app._cmpLooks;
+    const price = (k) => { const r = cmp?.find((x) => x.look === k); return r ? money(r.total) : ''; };
+    const cardsHTML = LOOK_KEYS.map((k) => { const L = LOOKS[k]; return `<button type="button" class="card" data-act="look" data-arg="${k}" aria-pressed="${cur === k}"><div class="thumb">${lookThumb(k)}</div><em class="price" data-look-price="${k}"${price(k) ? '' : ' hidden'}>${price(k)}</em><b>${String(L.no).padStart(2, '0')} ${esc(L.name)}</b><span>${esc(L.blurb)}</span></button>`; }).join('');
+    if (!cmp) setTimeout(() => this.fillLookPrices(), 30);
+    return `<details class="group lookbook" ${cur || ['ornamental', 'picket'].includes(this.sys.style) ? 'open' : ''}><summary><h3 style="display:inline">Look book <span class="sub">22 ready-made designs</span></h3></summary>
+      <div class="help" style="margin:6px 0 0">A look sets the posts, rails, pickets and spacing, and adds its ornament to the drawing, the takeoff and the hours. Card prices are this layout in each look.</div>
+      <div class="cards looks">${cardsHTML}</div></details>`;
+  }
+  fillLookPrices() {
+    if (STEPS[this.step].id !== 'style' || !this.body.querySelector('[data-look-price]')) return;
+    const rows = this.app.compareLooks();
+    for (const r of rows) { const el = this.body.querySelector(`[data-look-price="${r.look}"]`); if (el) { el.textContent = money(r.total); el.hidden = false; } }
   }
 
   r_members() {
@@ -315,6 +344,7 @@ export class Wizard {
         ${fSeg('system.postTops', 'Post tops', [['under', 'Under a continuous top rail'], ['above', 'Above the rail, capped']])}</div>
       <div class="group"><h3>Rails</h3>
         ${fSelect('system.top', 'Top rail', [...this.secOptions('rail'), ...this.secOptions('handrail').filter(([k]) => !this.lib.sections.find((s) => s.key === k)?.uses.includes('rail'))])}${this.orientSeg('top', sys.top)}
+        ${fSelect('system.cap', 'Cap rail on the top rail', this.secOptions('cap', [['none', 'None']]), { help: 'A cap sits on the top rail; guard height is to the top of the cap.' })}
         ${['picket', 'ornamental', 'mesh', 'horizontal'].includes(sys.style) ? fSelect('system.bottom', 'Bottom rail', this.secOptions('rail', [['none', 'None']])) + this.orientSeg('bottom', sys.bottom) : ''}
         ${fSelect('system.gateFrame', 'Gate frame', this.secOptions('frame'))}${this.orientSeg('gateFrame', sys.gateFrame)}</div>`}
       <div class="group"><h3>Handrail</h3>

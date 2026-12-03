@@ -5,6 +5,8 @@
 
 import { legPoints } from './templates.js';
 import { BASE_PLATES, isRound, STYLE_DEFAULTS, oriented } from './data/sections.js';
+import { LOOKS } from './data/looks.js';
+import { lookBay } from './ornament.js';
 
 const RAD = Math.PI / 180;
 
@@ -52,6 +54,10 @@ export function buildModel(project, lib, layout) {
   const hrSec = need(sys.handrail.section, 'Handrail', 'P1.5STD') || S('P1.5STD');
   const gateFrame = O((project.gates || []).length ? need(sys.gateFrame, 'Gate frame', 'MT1.5x1.5x11') : S(sys.gateFrame), 'gateFrame');
   const plate = BASE_PLATES.find((p) => p.key === sys.plate) || BASE_PLATES[2];
+  // Optional cap rail sitting on the top rail (look book: cap over a picket channel).
+  const capSec = frameless ? null : S(sys.cap);
+  // A look-book design drives the infill of picket / ornamental bays (js/ornament.js).
+  const look = sys.look && LOOKS[sys.look] && ['picket', 'ornamental'].includes(style) ? LOOKS[sys.look] : null;
   const postW = post ? post.a : 0, postD = post ? post.b : 0;
   const postAbove = sys.postTops === 'above';
   const ctx = layout.context || [];
@@ -61,7 +67,7 @@ export function buildModel(project, lib, layout) {
     members: [], panels: [], tori: [],
     posts: [], gates: [], legs: [], dims: [], warnings: [],
     bom: { linear: {}, plates: {}, parts: {} },
-    counts: { posts: 0, gates: 0, pickets: 0, bays: 0, corners: 0, transitions: 0, wallEnds: 0, postBrackets: 0, wallBrackets: 0, glassPanels: 0, cableRuns: 0, castings: 0, railEnds: 0 },
+    counts: { posts: 0, gates: 0, pickets: 0, bays: 0, corners: 0, transitions: 0, wallEnds: 0, postBrackets: 0, wallBrackets: 0, glassPanels: 0, cableRuns: 0, castings: 0, railEnds: 0, orn: {} },
     lf: { level: 0, stair: 0, ramp: 0, rail: 0, wallRail: 0, handrail: 0 },
     context: ctx,
   };
@@ -127,7 +133,9 @@ export function buildModel(project, lib, layout) {
       const guardLeg = P.guard !== false && L.guard !== false;
       const H = guardLeg ? (L.kind === 'level' ? sys.guardHeight : sys.stairGuardHeight) : sys.handrail.height;
       const topSec = guardLeg ? top : hrSec;
-      const topDrop = topSec ? topSec.a : 0;
+      const cap = guardLeg && topSec ? capSec : null, capH = cap ? cap.a : 0;
+      const topDrop = topSec ? topSec.a + capH : 0;
+      const roll = guardLeg && look?.roll && topSec ? look.roll : 0; // rolled (arched) top rail, rise per bay
 
       // ---------------- frameless glass in base shoe ----------------
       if (frameless && guardLeg) {
@@ -235,14 +243,38 @@ export function buildModel(project, lib, layout) {
 
       // ---------------- top rail ----------------
       const face = (st) => (st.type === 'wall' ? 0.25 : st.type === 'free' ? 0 : postW / 2);
-      const topZc = H - topDrop / 2;
-      if (topSec) {
+      const topZc = H - capH - (topSec ? topSec.a / 2 : 0);
+      const topRun = (a, b) => {
+        horiz('top', topSec, P3(a, topZc), P3(b, topZc), t); addLin(topSec, (b - a) * k, 'top');
+        if (cap) { horiz('cap', cap, P3(a, H - capH / 2), P3(b, H - capH / 2), t); addLin(cap, (b - a) * k, 'cap'); }
+      };
+      // rolled top: each bay arches up between post centres by `roll` (segmental arc)
+      const arcZ = (s, a, b) => {
+        if (!roll || b - a < 1) return 0;
+        const hw = (b - a) / 2, R = (hw * hw + roll * roll) / (2 * roll), u = s - (a + b) / 2;
+        return Math.max(0, Math.sqrt(Math.max(0, R * R - u * u)) - (R - roll));
+      };
+      const rolledRun = (a, b, sa, sb, sec, zc, role) => {
+        const pts = Array.from({ length: 25 }, (_, j) => { const s = a + (b - a) * j / 24; return P3(s, zc + arcZ(s, sa, sb)); });
+        let len = 0;
+        for (let j = 1; j < pts.length; j++) { horiz(role, sec, pts[j - 1], pts[j], t); len += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1], pts[j][2] - pts[j - 1][2]); }
+        addLin(sec, len, role); out.counts.orn.rolled = (out.counts.orn.rolled || 0) + 1;
+      };
+      if (topSec && roll) {
+        for (let j = 0; j < stations.length - 1; j++) {
+          const a = stations[j], b = stations[j + 1];
+          if (gateSpans.some((q) => Math.abs(q.a - a.s) < 0.01)) continue;
+          const s0 = a.s - (j === 0 && a.type === 'post' && i === 0 ? postW / 2 : 0), s1 = b.s + (j === stations.length - 2 && b.type === 'post' ? postW / 2 : 0);
+          rolledRun(s0, s1, a.s, b.s, topSec, topZc, 'top');
+          if (cap) rolledRun(s0, s1, a.s, b.s, cap, H - capH / 2, 'cap');
+        }
+      } else if (topSec) {
         if (postAbove && guardLeg) {
           for (let j = 0; j < stations.length - 1; j++) {
             const a = stations[j], b = stations[j + 1];
             if (gateSpans.some((q) => Math.abs(q.a - a.s) < 0.01)) continue;
             const s0 = a.s + face(a), s1 = b.s - face(b);
-            horiz('top', topSec, P3(s0, topZc), P3(s1, topZc), t); addLin(topSec, (s1 - s0) * k, 'top');
+            topRun(s0, s1);
           }
         } else {
           // continuous over posts, broken at gates
@@ -254,7 +286,7 @@ export function buildModel(project, lib, layout) {
             const ext1 = (b === L.len && endType === 'post') ? postW / 2 : (gb != null ? postW / 2 : 0);
             a -= ext0; b += ext1;
             if (s0 > 0) a -= postW / 2;
-            horiz('top', topSec, P3(a, topZc), P3(b, topZc), t); addLin(topSec, (b - a) * k, 'top');
+            topRun(a, b);
             if (gb == null) break;
             s0 = gb;
           }
@@ -276,7 +308,7 @@ export function buildModel(project, lib, layout) {
         const c0 = a.s + face(a), c1 = b.s - face(b), Wc = c1 - c0;
         if (Wc <= 0) continue;
         if (useBottom) { horiz('bottom', useBottom, P3(c0, sys.bottomGap + useBottom.a / 2), P3(c1, sys.bottomGap + useBottom.a / 2), t); addLin(useBottom, Wc * k, 'bottom'); }
-        const fill = bayInfill(style, c0, c1, Wc, zLo0, zHi0);
+        const fill = look ? lookFill(c0, c1, a.s, b.s) : bayInfill(style, c0, c1, Wc, zLo0, zHi0);
         maxGap = Math.max(maxGap, fill.gap); bottomOpen = Math.max(bottomOpen, fill.bottomOpen);
         cablesHere = Math.max(cablesHere, fill.cables || 0);
       }
@@ -285,6 +317,21 @@ export function buildModel(project, lib, layout) {
         addPart('cable', (spanLen / 12) * cablesHere * 1.1);
         addPart('cableEnd', cablesHere);
         out.counts.cableRuns += cablesHere;
+      }
+
+      function lookFill(c0, c1, sa, sb) {
+        const B = {
+          c0, c1, zLo: zLo0, zTop: (s) => zHi0 + arcZ(s, sa, sb),
+          pic: infill || S('SQ1/2'), gap: sys.gap, S, bottom: useBottom, P3, dir, tag: t, k,
+          sphere: L.kind === 'level' ? 4 : 4.375,
+          push: (m) => out.members.push(m), addLin, addPart,
+          orn: (kind, q) => { out.counts.orn[kind] = (out.counts.orn[kind] || 0) + q; },
+          cast: (q) => { out.counts.castings += q; },
+        };
+        const r = lookBay(sys.look, look, B);
+        out.counts.pickets += r.pickets;
+        if (r.castInserts) out.castInserts = true;
+        return { gap: r.gap, bottomOpen: useBottom ? sys.bottomGap : zLo0 };
       }
 
       function bayInfill(st, c0, c1, Wc, zLo, zHi) {
@@ -330,7 +377,7 @@ export function buildModel(project, lib, layout) {
           const Hc = zHi - zLo;
           const m = Math.max(0, Math.ceil((Hc - g) / (bh + g) - 1e-9));
           const act = (Hc - m * bh) / (m + 1);
-          res.gap = act; res.bottomOpen = zLo + act; res.cables = isCable ? m : 0;
+          res.gap = act; res.bottomOpen = useBottom ? sys.bottomGap : zLo + act; res.cables = isCable ? m : 0;
           for (let q = 0; q < m; q++) {
             const zc = zLo + act * (q + 1) + bh * q + bh / 2;
             horiz(isCable ? 'cable' : 'hbar', sec, P3(c0, zc), P3(c1, zc), t, isCable ? 'cable' : 'metal');

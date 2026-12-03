@@ -39,6 +39,7 @@ export function codeCheck(project, lib, model) {
   else add('ok', 'Guard heights', `Level ${inch(sys.guardHeight)} (min ${inch(C.guardHeight)}), stairs ${inch(sys.stairGuardHeight)} (min ${inch(C.stairGuardHeight)}).`);
   if (worstGap) add('fail', 'Infill opening too wide', `${worstGap.name}: ${inch(worstGap.gap)} clear vs ${inch(worstGap.sphere)} sphere.`);
   else if (sys.style !== 'frameless') add('ok', 'Infill openings', `Max clear ${inch(Math.max(...legs.filter((l) => l.guard).map((l) => l.maxGap || 0), 0))}.`);
+  if (model.castInserts) add('info', 'Openings inside castings', 'Cast inserts and balusters are screened by their outline. Confirm with the maker that the openings inside each casting pass the sphere.');
   if (worstBot) add('fail', 'Opening under the bottom rail too big', `${worstBot.name}: ${inch(worstBot.open)} vs ${inch(worstBot.lim)} limit.`);
 
   // ---- handrails on stairs ----
@@ -97,8 +98,13 @@ export function codeCheck(project, lib, model) {
   if (top && sys.style !== 'frameless') {
     if (spacing > 0) {
       const M = Math.max(P * spacing / 4, w * spacing * spacing / 8);
-      const r = ratio(M, top);
-      add(verdict(r), `Top rail bending ${pct(r)}`, `${top.name}${top.rotated ? ' (rotated)' : ''} simply supported over ${inch(spacing)} between posts.${ne(r, top)}`, 'Structure (screening)');
+      // A cap rail welded on top bends with the top rail: add their moments of inertia
+      // (I = S x depth / 2) about the same vertical axis.
+      const cap = sys.cap && sys.cap !== 'none' ? secMap[sys.cap] : null;
+      const both = cap && screenable(cap) && screenable(top);
+      const sec = both ? (() => { const I = sectionModulus(top) * top.b / 2 + sectionModulus(cap) * cap.b / 2; return { ...top, name: `${top.name} + ${cap.name}`, Sx: I / (Math.max(top.b, cap.b) / 2) }; })() : top;
+      const r = ratio(M, sec);
+      add(verdict(r), `Top rail bending ${pct(r)}`, `${sec.name}${top.rotated ? ' (rotated)' : ''} simply supported over ${inch(spacing)} between posts${both ? ', cap welded to the rail and bending with it' : ''}.${ne(r, sec)}`, 'Structure (screening)');
     }
   }
   const hr = model.sections?.handrail || secMap[sys.handrail.section];

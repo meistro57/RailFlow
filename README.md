@@ -58,11 +58,18 @@ Big-box deck designers are built to sell lumber, not to price a steel stoop rail
 **Styles** — every card shows *this exact layout's* price in that style
 - Pickets · Horizontal bars · Cable · Glass between posts · Frameless glass in a base shoe · Mesh / perforated panels · Ornamental (collars, baskets, scrolls, finials)
 
+**Look book** — 22 ready-made ornamental designs on the Style step, each card priced for the job's layout
+- 01 Front fence · 02 Round arch · 03 Lancet arch · 04 Belly baluster · 05 Ring band · 06 Quatrefoil band · 07 Double band · 08 Racetrack loop · 09 Lozenge picket · 10 Cast fleur insert · 11 Knuckle picket · 12 Forged spindle · 13 Twisted picket · 14 Plain picket · 15 Modern horizontal · 16 Scroll frieze · 17 Belly arch · 18 Cast scroll panel · 19 Scroll baluster · 20 Basket twist · 21 Panel baluster · 22 Quatrefoil frieze
+- One frame for all of them: HSS 2×2×3/16 posts at 5'-9", a 2-1/4" cap rail over a picket-channel top rail, a picket-channel bottom rail 3" clear. Heights scale to the job's guard height; stair bays are raked.
+- A look draws its ornament in 3D and takes it off: rolled rings, rungs, arches, loops, lozenges, scrolls and quatrefoils as flat / round bar by the foot plus shop hours per piece; twists as hours; knuckles, spears, collars, baskets, cast inserts and forged balusters as parts.
+- The opening check looks at the real infill, curves included, and needs a full 4" of height before it calls an opening too wide. Cast inserts count by their outline — confirm the casting's own openings with the maker. *Ring band* is drawn as designed and is flagged: above the spear tips its full bars are about 6-3/8" clear.
+
 **Members**
 - Square and rectangular HSS (1-1/2 to 4 in), mechanical tube in 16 / 14 / 11 ga (1×1 up to 2×2), NPS pipe Std and XS (1 to 2-1/2 in — nominal size and actual OD both shown), round tube by actual OD, square / round / flat bar, angle, picket channel, cable
 - **Orientation** per member — turn any rectangular tube, flat bar, angle or channel 90° (face ↔ depth); the drawing, plan and bending screen follow it
 - Weights and section moduli **calculated from the geometry** — they match AISC published weights within a few percent — or **verified** values you enter from a mill / supplier table. Angles (and anything else without a reliable modulus) are reported as *not evaluated* by the screen, never as a pass
 - Posts under a continuous top rail, or above the rail with caps / finials
+- Optional **cap rail** on the top rail (guard height is to the top of the cap; the screen checks the cap and rail together)
 - Separate graspable handrail on stairs and ramps, everywhere, or not at all
 
 **Mounting & finish**
@@ -259,6 +266,7 @@ C.R. Laurence,glassShoe,XXXX,"Dry-glaze base shoe, per ft",ft,98.00
 | Per post / corner / gate | 0.35 / 0.5 / 3.5 hr shop |
 | Install | 0.30 hr/LF + per post by mount type + 1.5 hr per gate |
 | Drafting / field measure | 2 hr + 0.03 hr/LF / 2 hr |
+| Look-book ornament, hr per piece | Ring 0.15 · rung 0.05 · arch 0.2 · belly bar 0.2 · loop 0.3 · lozenge 0.3 · twist 0.12 · short picket 0.05 · rolled quatrefoil 0.35 · frieze scroll 0.15 · rolled rail per bay 0.75 — on top of the per-LF rate |
 
 **These are starting guesses.** The best calibration: run two or three past jobs through RailFlow and adjust until the totals land where your real bids did.
 
@@ -377,10 +385,12 @@ railflow/
 │   │   ├── sectionsCSV.js   section CSV export, validated import with preview
 │   │   ├── shopImport.js    shop packs + steel-shapes DB → library (preview, never deletes)
 │   │   ├── catalog.js       parts by role, maker fallback, CSV import / export
+│   │   ├── looks.js         the look book: 22 designs (members, spacing, spec, casting picks)
 │   │   └── rates.js         labor, production, finishes, markups, code bases
 │   ├── version.js           the app version (shown in the header; see CHANGELOG.md)
 │   ├── templates.js         layout questions → rail paths + site context
 │   ├── geometry.js          paths → members, BOM, labor drivers, code-check inputs
+│   ├── ornament.js          one bay of a look: members, takeoff, largest opening
 │   ├── estimate.js          BOM + rates → priced estimate; style alternates
 │   ├── codecheck.js         screening checks
 │   ├── viewer3d.js          Three.js: instanced members, picking, snapshots
@@ -424,7 +434,8 @@ npm test          # or: node --test test/*.test.mjs   — Node 18+, nothing to i
 | `test/estimate.test.mjs` | Every template prices to a positive, finite estimate; stoop baseline; $/LF math |
 | `test/regression.test.mjs` | Code check clean on every template default; IBC 50 plf post load; deleted-section fallback; dash feet-inch forms; parts CSV import |
 | `test/library.test.mjs` | New catalog weights vs AISC / ASME; 1×1 variants; orientation (geometry + screen, not BOM); angles not evaluated; code-basis switching keeps overrides; section CSV round trip, validation, duplicates, locked built-ins, bids surviving a deleted size |
-| `test/fuzz.test.mjs` | 1,500 random questionnaires (fixed seed) across every template, style, mount, material and code basis — no NaN, no inverted posts, no throws |
+| `test/looks.test.mjs` | All 22 looks on every template: finite prices and geometry, takeoff matches the drawing, casting picks, cap rail height and screening, opening check, old bids unchanged, no shop or client names in shipped files |
+| `test/fuzz.test.mjs` | 1,500 random questionnaires (fixed seed) across every template, style, look, mount, material and code basis — no NaN, no inverted posts, no throws |
 
 ---
 

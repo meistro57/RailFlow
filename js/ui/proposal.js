@@ -5,6 +5,7 @@ import { openDialog, copyText, toast } from './dialogs.js';
 import { STYLES, FINISH_COLORS } from '../state.js';
 import { TEMPLATES } from '../templates.js';
 import { MATERIALS, BASE_PLATES } from '../data/sections.js';
+import { LOOKS } from '../data/looks.js';
 import { resolvePart } from '../estimate.js';
 import { ftIn, inch, money, esc } from '../util.js';
 import { icon } from './icons.js';
@@ -13,6 +14,8 @@ export function scopeLines(app) {
   const p = app.store.project, lib = app.store.lib, m = app.model, sys = p.system;
   const S = (k) => lib.sections.find((s) => s.key === k);
   const post = S(sys.post), top = S(sys.top), bottom = S(sys.bottom), inf = S(sys.infill), hr = S(sys.handrail.section);
+  const cap = sys.cap && sys.cap !== 'none' ? S(sys.cap) : null;
+  const look = sys.look ? LOOKS[sys.look] : null;
   const tname = p.layout.mode === 'custom' ? 'the locations shown' : `the ${TEMPLATES[p.layout.template]?.name.toLowerCase()}`;
   const matWord = { steel: 'steel', stainless: 'stainless steel', aluminum: 'aluminum' }[sys.material];
   const lf = m.lf, out = [];
@@ -27,7 +30,8 @@ export function scopeLines(app) {
     const anc = anchor ? `(${plate?.anchors || 4}) ${anchor.name.replace(/, galv$/, '')} anchors each` : 'anchors';
     const mt = { 'top-plate': `surface mounted on ${pl} base plates, ${anc}`, 'side-fascia': `side mounted on ${pl} fascia plates, ${anc}`, 'core-drilled': 'set in core-drilled holes with non-shrink grout', embedded: 'cast in place' }[sys.mounting];
     out.push(`${post.name} posts at ${ftIn(sys.postSpacing)} max on center, ${mt}.`);
-    out.push(`Top rail ${top?.name || '—'}${bottom && ['picket', 'ornamental', 'mesh', 'horizontal'].includes(sys.style) ? `; bottom rail ${bottom.name}` : ''}.`);
+    const lc = (t) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+    out.push(`Top rail ${cap ? `${cap.name} over ${lc(top?.name || '—')}` : top?.name || '—'}${bottom && ['picket', 'ornamental', 'mesh', 'horizontal'].includes(sys.style) ? `; bottom rail ${bottom.name}` : ''}.`);
   }
   const fill = {
     picket: () => `${inf?.name} pickets, ${inch(sys.gap)} max clear.`,
@@ -38,7 +42,7 @@ export function scopeLines(app) {
     frameless: () => `${resolvePart(p, lib, 'glassPanel', m)?.name || 'Tempered glass'} in ${resolvePart(p, lib, 'glassShoe', m)?.name.toLowerCase() || 'base shoe'} with ${resolvePart(p, lib, 'glassCap', m)?.name.toLowerCase() || 'cap rail'}.`,
     mesh: () => `${resolvePart(p, lib, 'meshPanel', m)?.name || 'Mesh'} infill panels.`,
   }[sys.style];
-  out.push(`Infill: ${fill()}`);
+  out.push(look ? `Infill: "${look.name}" design — ${look.spec.map(([k, v]) => `${k.toLowerCase()}: ${v}`).join('; ')}.` : `Infill: ${fill()}`);
   out.push(`Guards ${inch(sys.guardHeight)} high${lf.stair ? `, ${inch(sys.stairGuardHeight)} on stairs measured from nosings` : ''}.`);
   if (sys.handrail.mode !== 'none' && (lf.handrail || lf.wallRail) && hr) out.push(`${hr.name} graspable handrail at ${inch(sys.handrail.height)} above nosings${sys.handrail.mode === 'all' ? ' on all runs' : ' at stairs and ramps'}${lf.wallRail ? ', including wall-mounted handrail on brackets' : ''}.`);
   if (m.counts.gates) {
