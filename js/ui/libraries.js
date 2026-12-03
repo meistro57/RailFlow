@@ -5,7 +5,8 @@
 
 import { openDialog, exportBox, pickFile, confirmBox, toast } from './dialogs.js';
 import { MANUFACTURERS, ROLES, catalogToCSV, mergeCatalogCSV } from '../data/catalog.js';
-import { weightPerFt, area } from '../data/sections.js';
+import { weightPerFt, area, sectionModulus, screenable, isVerified } from '../data/sections.js';
+import { FAMILIES, USES, SHAPES, sectionsToCSV, planSectionImport, applySectionImport, validateSection } from '../data/sectionsCSV.js';
 import { defaultLibrary } from '../state.js';
 import { STYLES } from '../state.js';
 import { esc, getPath, setPath, deepClone, money, uid } from '../util.js';
@@ -17,6 +18,8 @@ export function openLibraries(app, tab = 'parts') {
   let work = deepClone(app.store.lib);
   let cur = tab; let dirty = false;
   const filt = { role: '', mfr: '', q: '' };
+  const sfilt = { family: '', use: '', q: '' };
+  let secPlan = null; // pending section CSV import (preview)
   const tabsHTML = () => `<div class="tabs" role="tablist">${TABS.map(([k, l]) => `<button data-ltab="${k}" role="tab" aria-selected="${k === cur}">${l}</button>`).join('')}</div>`;
   const api = openDialog({
     title: 'Libraries', tabs: tabsHTML(),
@@ -25,7 +28,8 @@ export function openLibraries(app, tab = 'parts') {
   const root = api.root;
   const markDirty = () => { dirty = true; root.querySelector('#libDirty').textContent = 'Unsaved changes'; };
   const n = (v, d = 2) => (v == null || v === '' ? '' : +(+v).toFixed(d));
-  const inp = (path, v, t = 'num', w = '') => `<input class="inp ${t === 'num' || t === 'nnum' ? 'num' : ''}" data-lp="${path}" data-t="${t}" value="${esc(v ?? '')}" ${t === 'num' || t === 'nnum' ? 'inputmode="decimal"' : ''} style="${w}">`;
+  const isN = (t) => t === 'num' || t === 'nnum' || t === 'pos';
+  const inp = (path, v, t = 'num', w = '') => `<input class="inp ${isN(t) ? 'num' : ''}" data-lp="${path}" data-t="${t}" value="${esc(v ?? '')}" ${isN(t) ? 'inputmode="decimal"' : ''} style="${w}">`;
 
   const R = {
     parts() {
@@ -53,19 +57,56 @@ export function openLibraries(app, tab = 'parts') {
         <p style="color:var(--ink-3);font-size:13px">${list.length} of ${work.catalog.length} parts shown.</p>`;
     },
     sections() {
-      return `<div class="banner">${icon('book')}<div>Weights are computed from the section geometry. Leave $/ft blank to price by weight × $/lb for the job's material; enter a $/ft to override (e.g. a mill price sheet).</div></div>
-        <div class="tbl-wrap"><table class="lib-table"><thead><tr><th>Section</th><th>Uses</th><th class="n">lb/ft</th><th class="n">Stock ft</th><th class="n">$/ft override</th><th></th></tr></thead><tbody>
-        ${work.sections.map((s, i) => `<tr><td>${esc(s.name)}${s.custom ? ' <span class="tag">custom</span>' : ''}</td><td style="color:var(--ink-3);font-size:13px">${esc(s.uses.join(', '))}</td><td class="n num">${weightPerFt(s).toFixed(2)}</td>
-          <td class="n">${inp(`sections.${i}.stockFt`, s.stockFt, 'num', 'width:70px;text-align:right')}</td><td class="n">${inp(`sections.${i}.costPerFt`, s.costPerFt, 'nnum', 'width:90px;text-align:right')}</td>
-          <td>${s.custom ? `<button class="x-btn" data-delsec="${i}" aria-label="Delete section">${icon('trash')}</button>` : ''}</td></tr>`).join('')}
+      const fx = (v) => (v == null || v === '' ? '' : +(+v).toFixed(4));
+      const usedBy = new Set(Object.values(app.store.project.system || {}).filter((v) => typeof v === 'string').concat(app.store.project.system?.handrail?.section || []));
+      if (secPlan) {
+        const P = secPlan, cnt = (a) => P.rows.filter((r) => r.action === a).length;
+        const label = { add: 'Add', update: 'Update', unchanged: 'No change' };
+        return `<div class="banner">${icon('book')}<div><b>Import preview.</b> ${cnt('add')} to add, ${cnt('update')} to update, ${cnt('unchanged')} unchanged${P.errors.length ? `, <b style="color:var(--fail)">${P.errors.length} row${P.errors.length > 1 ? 's' : ''} rejected</b>` : ''}. Nothing is deleted. Rejected rows are skipped; fix them in the file and import again.</div></div>
+          ${P.errors.length ? `<div class="group"><h3>Rejected rows</h3><table class="lib-table"><thead><tr><th>Line</th><th>Key</th><th>Problem</th></tr></thead><tbody>${P.errors.map((e) => `<tr><td class="num">${e.line}</td><td>${esc(e.key)}</td><td style="color:var(--fail)">${esc(e.msg)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          <div class="tbl-wrap"><table class="lib-table"><thead><tr><th>Line</th><th></th><th>Key</th><th>Section</th><th>Changes / notes</th></tr></thead><tbody>
+          ${P.rows.filter((r) => r.action !== 'unchanged').map((r) => `<tr><td class="num">${r.line}</td><td><span class="tag">${label[r.action]}</span></td><td>${esc(r.key)}</td><td>${esc(r.section.name)}</td><td style="font-size:13px">${esc(r.changes.join(', '))}${r.warnings.length ? `<div style="color:var(--warn)">${r.warnings.map(esc).join('<br>')}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--ink-3)">Every valid row matches the library already.</td></tr>'}
+          </tbody></table></div>
+          <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" data-do="applySecImport" ${cnt('add') + cnt('update') ? '' : 'disabled'}>Apply ${cnt('add') + cnt('update')} change${cnt('add') + cnt('update') === 1 ? '' : 's'}</button><button class="btn" data-do="cancelSecImport">Cancel</button></div>`;
+      }
+      const q = sfilt.q.toLowerCase().replace(/\s+/g, ''); // so 1x1 finds 1 x 1
+      const list = work.sections.filter((s) => s.shape !== 'cable' || sfilt.family === 'cable')
+        .filter((s) => (!sfilt.family || s.family === sfilt.family || (sfilt.family === 'rtube' && s.shape === 'round' && s.family === 'tube'))
+          && (!sfilt.use || (s.uses || []).includes(sfilt.use))
+          && (!q || `${s.key}|${s.name}|${s.a}|${s.b}|${s.t}|${s.source || ''}`.toLowerCase().replace(/\s+/g, '').includes(q)));
+      const dims = (s) => (s.shape === 'round' ? `${fx(s.a)} OD × ${fx(s.t)}` : ['sqbar', 'rdbar'].includes(s.shape) ? `${fx(s.a)}` : `${fx(s.a)} × ${fx(s.b)}${s.t ? ` × ${fx(s.t)}` : ''}`);
+      return `<div class="banner">${icon('book')}<div>Weights and section moduli are <b>computed</b> from the dimensions unless you enter a <b>verified</b> lb/ft or S<sub>x</sub> from a mill or supplier table. Leave $/ft blank to price by weight × $/lb. Built-in sizes keep their geometry; add your own or import a CSV (columns <b>${esc(['key', 'name', 'family', 'shape', 'a', 'b', 't', 'uses', 'stockFt', 'costPerFt', 'wtPerFt', 'Sx', 'source'].join(', '))}</b>; uses separated by <b>;</b>).</div></div>
+        <div class="lib-tools">
+          <select class="inp" data-sf="family"><option value="">All profiles</option>${Object.entries(FAMILIES).filter(([k]) => k !== 'cable').map(([k, l]) => `<option value="${k}" ${sfilt.family === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <select class="inp" data-sf="use"><option value="">All uses</option>${USES.map((u) => `<option ${sfilt.use === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
+          <input class="inp" data-sf="q" placeholder="Search size, e.g. 1x1 or 0.083" value="${esc(sfilt.q)}" style="width:220px">
+          <span style="flex:1"></span>
+          <button class="btn small" data-do="importSecCSV">${icon('up')}Import CSV</button>
+          <button class="btn small" data-do="exportSecCSV">${icon('down')}Export CSV</button>
+        </div>
+        <div class="tbl-wrap"><table class="lib-table"><thead><tr><th>Section</th><th>Profile</th><th>a × b × t (in)</th><th>Uses</th><th class="n">lb/ft</th><th class="n">Verified lb/ft</th><th class="n">S<sub>x</sub> in³</th><th class="n">Stock ft</th><th class="n">$/ft override</th><th></th></tr></thead><tbody>
+        ${list.map((s) => { const i = work.sections.indexOf(s); const ed = s.custom; return `<tr>
+          <td>${ed ? inp(`sections.${i}.name`, s.name, 'text', 'min-width:200px') : esc(s.name)}${s.custom ? ' <span class="tag">custom</span>' : ''}${usedBy.has(s.key) ? ' <span class="tag">in this bid</span>' : ''}${s.source ? `<div style="font-size:12px;color:var(--ink-3)">${esc(s.source)}</div>` : ''}</td>
+          <td style="font-size:13px">${esc(FAMILIES[s.family] || s.family)}</td>
+          <td class="num" style="white-space:nowrap">${ed && s.shape !== 'cable' ? `${inp(`sections.${i}.a`, s.a, 'pos', 'width:58px')}${['round', 'sqbar', 'rdbar'].includes(s.shape) ? '' : ` × ${inp(`sections.${i}.b`, s.b, 'pos', 'width:58px')}`}${['rect', 'round', 'chan', 'angle'].includes(s.shape) ? ` × ${inp(`sections.${i}.t`, s.t, 'pos', 'width:62px')}` : ''}` : esc(dims(s))}</td>
+          <td style="color:var(--ink-3);font-size:13px">${esc((s.uses || []).join(', '))}</td>
+          <td class="n num">${weightPerFt(s).toFixed(2)} <span class="tag">${isVerified(s, 'wtPerFt') ? 'verified' : 'calc'}</span></td>
+          <td class="n">${s.shape === 'cable' ? '' : inp(`sections.${i}.wtPerFt`, s.wtPerFt, 'nnum', 'width:70px;text-align:right')}</td>
+          <td class="n">${s.shape === 'cable' ? '' : `${inp(`sections.${i}.Sx`, s.Sx, 'nnum', 'width:70px;text-align:right')}<div style="font-size:12px;color:var(--ink-3)">${screenable(s) ? `calc ${sectionModulus({ ...s, Sx: null }).toFixed(3)}` : 'not screened'}</div>`}</td>
+          <td class="n">${inp(`sections.${i}.stockFt`, s.stockFt, 'num', 'width:60px;text-align:right')}</td><td class="n">${inp(`sections.${i}.costPerFt`, s.costPerFt, 'nnum', 'width:80px;text-align:right')}</td>
+          <td>${s.custom ? `<button class="x-btn" data-delsec="${esc(s.key)}" aria-label="Delete section">${icon('trash')}</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table></div>
+        <p style="color:var(--ink-3);font-size:13px">${list.length} of ${work.sections.length} sections shown. Rotating a member (face ↔ depth) is done per bid in the Members step.</p>
         <div class="group"><h3>Add a section</h3><div class="formgrid">
-          <div class="q"><label>Name</label><input class="inp" id="ns_name" placeholder="HSS 2-1/2 x 1-1/2 x 3/16 (flat)"></div>
-          <div class="q"><label>Shape</label><select class="inp" id="ns_shape"><option value="rect">Rect / square tube</option><option value="round">Round pipe / tube</option><option value="sqbar">Square bar</option><option value="rdbar">Round bar</option><option value="flat">Flat bar</option></select></div>
-          <div class="q"><label>Face a (in) — width seen / height of rail</label><input class="inp num" id="ns_a" inputmode="decimal" placeholder="1.5"></div>
-          <div class="q"><label>Depth b (in) — out of plane</label><input class="inp num" id="ns_b" inputmode="decimal" placeholder="2.5"></div>
-          <div class="q"><label>Wall t (in, tubes)</label><input class="inp num" id="ns_t" inputmode="decimal" placeholder="0.1875"></div>
-          <div class="q"><label>Use as</label><div style="display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:6px">${['post', 'rail', 'picket', 'hbar', 'handrail', 'frame'].map((u) => `<label style="font-weight:500"><input type="checkbox" value="${u}" class="ns_use"> ${u}</label>`).join('')}</div></div>
+          <div class="q"><label>Name</label><input class="inp" id="ns_name" placeholder="1 x 1 x 11ga tube"></div>
+          <div class="q"><label>Shape</label><select class="inp" id="ns_shape">${[['rect', 'Rect / square tube'], ['round', 'Round pipe / tube'], ['sqbar', 'Square bar'], ['rdbar', 'Round bar'], ['flat', 'Flat bar'], ['angle', 'Angle'], ['chan', 'Channel']].filter(([k]) => SHAPES.includes(k)).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+          <div class="q"><label>Profile family</label><select class="inp" id="ns_family"><option value="">Auto from shape</option>${Object.entries(FAMILIES).filter(([k]) => k !== 'cable').map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+          <div class="q"><label>Face a (in) — width seen / height of rail / OD</label><input class="inp num" id="ns_a" inputmode="decimal" placeholder="1"></div>
+          <div class="q"><label>Depth b (in) — out of plane</label><input class="inp num" id="ns_b" inputmode="decimal" placeholder="1"></div>
+          <div class="q"><label>Wall / thickness t (in) — decimal, e.g. 11ga = 0.120</label><input class="inp num" id="ns_t" inputmode="decimal" placeholder="0.120"></div>
+          <div class="q"><label>Verified lb/ft (optional)</label><input class="inp num" id="ns_wt" inputmode="decimal" placeholder="from the supplier table"></div>
+          <div class="q"><label>Verified S<sub>x</sub> in³ (optional)</label><input class="inp num" id="ns_sx" inputmode="decimal" placeholder="out-of-plane"></div>
+          <div class="q"><label>Use as</label><div style="display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:6px">${USES.map((u) => `<label style="font-weight:500"><input type="checkbox" value="${u}" class="ns_use"> ${u}</label>`).join('')}</div></div>
         </div><button class="btn small primary" style="margin-top:12px" data-do="addSection">${icon('plus')}Add section</button></div>`;
     },
     labor() {
@@ -126,7 +167,12 @@ export function openLibraries(app, tab = 'parts') {
     }
     if (e.target.closest('[data-save]')) { await app.setLibrary(work); dirty = false; root.querySelector('#libDirty').textContent = 'Saved'; toast('Library saved'); return; }
     const del = e.target.closest('[data-del]'); if (del) { work.catalog = work.catalog.filter((p) => p.id !== del.dataset.del); markDirty(); draw(); return; }
-    const ds = e.target.closest('[data-delsec]'); if (ds) { work.sections.splice(+ds.dataset.delsec, 1); markDirty(); draw(); return; }
+    const ds = e.target.closest('[data-delsec]'); if (ds) {
+      const k = ds.dataset.delsec, sys = app.store.project.system || {};
+      const inBid = [sys.post, sys.top, sys.bottom, sys.infill, sys.gateFrame, sys.handrail?.section].includes(k);
+      if (inBid && !window.confirm('This size is used in the open bid. Delete it anyway? The bid will fall back to the style default and flag it in the code check.')) return;
+      work.sections = work.sections.filter((s) => s.key !== k); markDirty(); draw(); return;
+    }
     const d = e.target.closest('[data-do]'); if (!d) return;
     e.preventDefault();
     const act = d.dataset.do;
@@ -139,12 +185,23 @@ export function openLibraries(app, tab = 'parts') {
     }
     if (act === 'addSection') {
       const v = (id) => root.querySelector(id).value.trim();
-      const shape = v('#ns_shape'), a = parseFloat(v('#ns_a')), b = parseFloat(v('#ns_b')) || a, tt = parseFloat(v('#ns_t')) || 0;
       const uses = [...root.querySelectorAll('.ns_use:checked')].map((x) => x.value);
-      if (!v('#ns_name') || !(a > 0) || !uses.length || ((shape === 'rect' || shape === 'round') && !(tt > 0))) { toast('Name, dimensions, wall (for tubes), and at least one use are required'); return; }
-      const s = { key: `C_${uid('s')}`, name: v('#ns_name'), shape, a, b: shape === 'round' || shape === 'rdbar' || shape === 'sqbar' ? a : b, t: tt, uses, family: shape === 'round' ? 'pipe' : shape === 'rect' ? 'tube' : 'bar', stockFt: shape === 'rect' || shape === 'round' ? 24 : 20, costPerFt: null, custom: true };
-      if (!(area(s) > 0)) { toast('Those dimensions give zero area'); return; }
-      work.sections.push(s); markDirty(); draw(); toast(`Added ${s.name}`);
+      const r = validateSection({ key: `C_${uid('s')}`.replace(/[^A-Za-z0-9_]/g, ''), name: v('#ns_name'), shape: v('#ns_shape'), family: v('#ns_family'), a: v('#ns_a'), b: v('#ns_b'), t: v('#ns_t'), uses, wtPerFt: v('#ns_wt'), Sx: v('#ns_sx') });
+      if (r.errors.length) { toast(r.errors[0], 4500); return; }
+      if (work.sections.some((s) => s.name.trim().toLowerCase() === r.section.name.toLowerCase())) { toast('A section with that name already exists'); return; }
+      work.sections.push({ ...r.section, custom: true }); markDirty(); draw(); toast(`Added ${r.section.name}${r.warnings.length ? ' — ' + r.warnings[0] : ''}`, r.warnings.length ? 5000 : 2600);
+    }
+    if (act === 'exportSecCSV') exportBox('Sections CSV', 'railflow-sections.csv', sectionsToCSV(work.sections), 'text/csv');
+    if (act === 'importSecCSV') {
+      const f = await pickFile('.csv,text/csv'); if (!f) return;
+      const plan = planSectionImport(work.sections, f.text);
+      if (plan.headerError) { toast(`Import failed: ${plan.headerError}`, 5000); return; }
+      secPlan = plan; cur = 'sections'; draw();
+    }
+    if (act === 'cancelSecImport') { secPlan = null; draw(); }
+    if (act === 'applySecImport' && secPlan) {
+      const r = applySectionImport(work.sections, secPlan); work.sections = r.sections; secPlan = null; markDirty(); draw();
+      toast(`Sections: ${r.added} added, ${r.updated} updated${r.rejected ? `, ${r.rejected} rejected` : ''}. Save library to keep them.`, 4500);
     }
     if (act === 'applyMarkup') { app.store.mutate((p) => { p.markup = { ...work.rates.markup }; }); toast('Markups applied to this bid'); }
     if (act === 'exportLib') exportBox('Library JSON', 'railflow-library.json', JSON.stringify(work, null, 1), 'application/json');
@@ -158,11 +215,19 @@ export function openLibraries(app, tab = 'parts') {
   root.addEventListener('change', (e) => {
     const el = e.target;
     if (el.dataset.f) { filt[el.dataset.f] = el.value; draw(); return; }
+    if (el.dataset.sf && el.dataset.sf !== 'q') { sfilt[el.dataset.sf] = el.value; draw(); return; }
     const path = el.dataset.lp; if (!path) return;
     const t = el.dataset.t; let v = el.value;
     if (t === 'num') { v = parseFloat(String(v).replace(/[$,]/g, '')); if (!isFinite(v)) { el.classList.add('bad'); return; } }
     if (t === 'nnum') { v = String(v).trim() === '' ? null : parseFloat(String(v).replace(/[$,]/g, '')); if (v !== null && !isFinite(v)) { el.classList.add('bad'); return; } }
+    if (t === 'pos') { v = parseFloat(String(v).replace(/[$,]/g, '')); if (!(v > 0)) { el.classList.add('bad'); return; } }
     if (t === 'bool') v = v === 'true';
+    const sm = path.match(/^sections\.(\d+)\.(a|b|t|wtPerFt|Sx|name)$/);
+    if (sm) { // re-validate the whole section before accepting a geometry / property edit
+      const sec = work.sections[+sm[1]], trial = validateSection({ ...sec, [sm[2]]: v });
+      if (trial.errors.length) { el.classList.add('bad'); toast(trial.errors[0], 4000); return; }
+      if (['round', 'sqbar', 'rdbar'].includes(sec.shape) && sm[2] === 'a') sec.b = v;
+    }
     el.classList.remove('bad');
     setPath(work, path, v);
     const m = path.match(/^catalog\.(\d+)\.(role|price)$/);
@@ -170,6 +235,6 @@ export function openLibraries(app, tab = 'parts') {
     markDirty();
     if (m && m[2] === 'role') draw();
   });
-  root.addEventListener('input', (e) => { if (e.target.dataset.f === 'q') { filt.q = e.target.value; const pos = e.target.selectionStart; draw(); const q = root.querySelector('[data-f="q"]'); q.focus(); q.setSelectionRange(pos, pos); } });
-  void money; void getPath; void n;
+  root.addEventListener('input', (e) => { if (e.target.dataset.sf === 'q') { sfilt.q = e.target.value; const pos = e.target.selectionStart; draw(); const q = root.querySelector('[data-sf="q"]'); q.focus(); q.setSelectionRange(pos, pos); return; } if (e.target.dataset.f === 'q') { filt.q = e.target.value; const pos = e.target.selectionStart; draw(); const q = root.querySelector('[data-f="q"]'); q.focus(); q.setSelectionRange(pos, pos); } });
+  void money; void getPath; void n; void area;
 }

@@ -6,7 +6,7 @@
   <img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-333333?style=flat-square&amp;logo=threedotjs">
   <img alt="Local first" src="https://img.shields.io/badge/Local-first-ef762d?style=flat-square">
-  <img alt="Testing" src="https://img.shields.io/badge/tests-19%20%2B%201500--run%20fuzz-526d82?style=flat-square">
+  <img alt="Testing" src="https://img.shields.io/badge/tests-38%20%2B%201500--run%20fuzz-526d82?style=flat-square">
 </p>
 
 <p align="center"><strong>From the first measurement to the customer proposal.</strong></p>
@@ -58,8 +58,9 @@ Big-box deck designers are built to sell lumber, not to price a steel stoop rail
 - Pickets · Horizontal bars · Cable · Glass between posts · Frameless glass in a base shoe · Mesh / perforated panels · Ornamental (collars, baskets, scrolls, finials)
 
 **Members**
-- HSS square and rectangular, mechanical tube (gauge), pipe, round tube, square / round / flat bar, picket channel, cable
-- Weights and section moduli **calculated from the geometry** — they match AISC published weights within a few percent — so sections you add are honest too
+- Square and rectangular HSS (1-1/2 to 4 in), mechanical tube in 16 / 14 / 11 ga (1×1 up to 2×2), NPS pipe Std and XS (1 to 2-1/2 in — nominal size and actual OD both shown), round tube by actual OD, square / round / flat bar, angle, picket channel, cable
+- **Orientation** per member — turn any rectangular tube, flat bar, angle or channel 90° (face ↔ depth); the drawing, plan and bending screen follow it
+- Weights and section moduli **calculated from the geometry** — they match AISC published weights within a few percent — or **verified** values you enter from a mill / supplier table. Angles (and anything else without a reliable modulus) are reported as *not evaluated* by the screen, never as a pass
 - Posts under a continuous top rail, or above the rail with caps / finials
 - Separate graspable handrail on stairs and ramps, everywhere, or not at all
 
@@ -262,7 +263,8 @@ C.R. Laurence,glassShoe,XXXX,"Dry-glaze base shoe, per ft",ft,98.00
 
 ### 3. The rest
 
-- **Libraries → Steel sections** — stock lengths, a $/ft override if you buy off a mill price sheet, and your own sizes
+- **Libraries → Sections** — search and filter by profile, use or size; stock lengths, a $/ft override if you buy off a mill price sheet, verified lb/ft and S<sub>x</sub>, and your own sizes
+  - **Import / Export CSV** — columns `key, name, family, shape, a, b, t, uses, stockFt, costPerFt, wtPerFt, Sx, source` (inches; `uses` separated by `;`; gauge walls as decimals, e.g. 11 ga = 0.120). Import shows a preview first: rows to add, rows to update (with the fields that change), and rejected rows with the reason. Nothing is ever deleted, and a built-in size's geometry can't be changed under its key — import it under a new key instead. Export → import is a no-op, so keys stay stable.
 - **Libraries → Finishes, markups & company** — finish pricing and minimums, default markups for new bids, default clarifications, and your company name / address / phone / email for the proposal header
 - **Libraries → Backup** — export or import the whole library as JSON
 
@@ -312,7 +314,7 @@ Total            = subtotal + contingency + profit
 | Ramp max slope | 1:12 (1:8 where 1:12 isn't feasible) | 1:12 |
 | Guard load | 200 lb concentrated | 200 lb + 50 plf |
 
-Bending screens use elastic section modulus against 0.6·Fy. Posts are checked as cantilevers with the governing load at the top — 200 lb, or under IBC 50 plf × post spacing when that is larger — plus 10" of arm for side mount. Top rail and handrail are checked at mid-span under the same loads.
+Bending screens use elastic section modulus against 0.6·Fy. Posts are checked as free cantilevers with the governing load at the top — 200 lb, or under IBC 50 plf × post spacing when that is larger — plus 10" of arm for side mount. That's deliberately conservative: the concentrated load can land right over any post, end or intermediate, and no load sharing through the top rail is counted. Top rail and handrail are checked at mid-span under the same loads. Sections without a reliable modulus (angles, custom shapes without a verified S<sub>x</sub>) are reported as not evaluated.
 
 **It isn't** an engineering design. Anchorage, the substrate, welds, base plates, glass, and connections aren't checked. Many jurisdictions amend these codes — Chicago, for one, writes its own. **Custom** on step 1 lets you enter local numbers. The AHJ and, where required, an engineer have the final word.
 
@@ -371,6 +373,7 @@ railflow/
 ├── js/
 │   ├── data/
 │   │   ├── sections.js      section library, weight & S from geometry, plates, style defaults
+│   │   ├── sectionsCSV.js   section CSV export, validated import with preview
 │   │   ├── catalog.js       parts by role, maker fallback, CSV import / export
 │   │   └── rates.js         labor, production, finishes, markups, code bases
 │   ├── templates.js         layout questions → rail paths + site context
@@ -407,6 +410,7 @@ npm test          # or: node --test test/*.test.mjs   — Node 18+, nothing to i
 | `test/units.test.mjs` | Feet-inch parsing (every documented form) and formatting round trips |
 | `test/estimate.test.mjs` | Every template prices to a positive, finite estimate; stoop baseline; $/LF math |
 | `test/regression.test.mjs` | Code check clean on every template default; IBC 50 plf post load; deleted-section fallback; dash feet-inch forms; parts CSV import |
+| `test/library.test.mjs` | New catalog weights vs AISC / ASME; 1×1 variants; orientation (geometry + screen, not BOM); angles not evaluated; code-basis switching keeps overrides; section CSV round trip, validation, duplicates, locked built-ins, bids surviving a deleted size |
 | `test/fuzz.test.mjs` | 1,500 random questionnaires (fixed seed) across every template, style, mount, material and code basis — no NaN, no inverted posts, no throws |
 
 ---

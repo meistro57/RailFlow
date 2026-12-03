@@ -4,7 +4,7 @@
 // Everything is in inches, plan coordinates [x, y, z] (z = elevation).
 
 import { legPoints } from './templates.js';
-import { BASE_PLATES, isRound, STYLE_DEFAULTS } from './data/sections.js';
+import { BASE_PLATES, isRound, STYLE_DEFAULTS, oriented } from './data/sections.js';
 
 const RAD = Math.PI / 180;
 
@@ -40,12 +40,17 @@ export function buildModel(project, lib, layout) {
   const style = sys.style;
   const frameless = style === 'frameless';
   const dflt = STYLE_DEFAULTS[style] || STYLE_DEFAULTS.picket;
-  const post = frameless ? null : need(sys.post, 'Post', dflt.post);
-  const top = frameless ? null : need(sys.top, 'Top rail', dflt.top);
-  const bottom = ['picket', 'ornamental', 'mesh', 'horizontal'].includes(style) ? need(sys.bottom, 'Bottom rail', dflt.bottom) : null;
-  const infill = ['picket', 'ornamental', 'horizontal', 'cable'].includes(style) ? need(sys.infill, 'Infill', dflt.infill) : S(sys.infill);
+  // Orientation per role: 'rot' turns a rectangular / flat / angle / channel member 90° about
+  // its own axis (face and out-of-plane depth swap). Geometry, plan and screening follow it;
+  // the BOM key, weight and price do not change.
+  const ori = sys.orient || {};
+  const O = (sec, role) => oriented(sec, ori[role]);
+  const post = frameless ? null : O(need(sys.post, 'Post', dflt.post), 'post');
+  const top = frameless ? null : O(need(sys.top, 'Top rail', dflt.top), 'top');
+  const bottom = ['picket', 'ornamental', 'mesh', 'horizontal'].includes(style) ? O(need(sys.bottom, 'Bottom rail', dflt.bottom), 'bottom') : null;
+  const infill = O(['picket', 'ornamental', 'horizontal', 'cable'].includes(style) ? need(sys.infill, 'Infill', dflt.infill) : S(sys.infill), 'infill');
   const hrSec = need(sys.handrail.section, 'Handrail', 'P1.5STD') || S('P1.5STD');
-  const gateFrame = (project.gates || []).length ? need(sys.gateFrame, 'Gate frame', 'MT1.5x1.5x11') : S(sys.gateFrame);
+  const gateFrame = O((project.gates || []).length ? need(sys.gateFrame, 'Gate frame', 'MT1.5x1.5x11') : S(sys.gateFrame), 'gateFrame');
   const plate = BASE_PLATES.find((p) => p.key === sys.plate) || BASE_PLATES[2];
   const postW = post ? post.a : 0, postD = post ? post.b : 0;
   const postAbove = sys.postTops === 'above';
