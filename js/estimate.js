@@ -4,8 +4,9 @@
 import { weightPerFt, perimeter, BASE_PLATES, plateWeight, MATERIALS, STYLE_DEFAULTS, rateKey } from './data/sections.js';
 import { pickPart, ROLES } from './data/catalog.js';
 import { buildModel } from './geometry.js';
-import { applyStyle } from './state.js';
+import { applyStyle, applyLook } from './state.js';
 import { deepClone } from './util.js';
+import { LOOKS, LOOK_KEYS } from './data/looks.js';
 
 /** Which catalog part fills each role for this project (override > preferred maker > generic). */
 export function resolvePart(project, lib, role, model) {
@@ -22,6 +23,11 @@ export function resolvePart(project, lib, role, model) {
   }
   if (role === 'gateLatch' && (project.gates || []).some((g) => g.poolLatch)) {
     return list.find((p) => /pool/i.test(p.name)) || pickPart(lib.catalog, role, sys.fittingsMfr);
+  }
+  const hint = LOOKS[sys.look]?.parts?.[role];
+  if (hint) {
+    const hits = list.filter((p) => hint.test(p.name));
+    if (hits.length) return hits.find((p) => p.mfr === sys.fittingsMfr) || hits[0];
   }
   void model;
   return pickPart(lib.catalog, role, sys.fittingsMfr);
@@ -90,6 +96,7 @@ export function estimate(project, lib, model) {
     gates: c.gates * pr.fabPerGate,
     brackets: (c.postBrackets + c.wallBrackets) * pr.fabPerBracket,
     castings: c.castings * pr.fabPerCasting,
+    ornaments: Object.entries(c.orn || {}).reduce((h, [kind, q]) => h + q * (+(pr.fabOrn || {})[kind] || 0), 0),
   };
   const fabHrs = Object.values(fab).reduce((a, b) => a + b, 0);
   const guardLF = ft(lf.level + lf.stair + lf.ramp);
@@ -152,7 +159,7 @@ export function compareStyles(project, lib, layoutFn) {
   const rows = [];
   for (const style of Object.keys(STYLE_DEFAULTS)) {
     const p = deepClone(project);
-    applyStyle(p.system, style);
+    if (style !== project.system.style) applyStyle(p.system, style); // the current style prices as built
     if (style === 'glass' || style === 'frameless') { p.system.finish = p.system.material === 'steel' ? p.system.finish : 'brushed'; }
     const layout = layoutFn(p);
     const m = buildModel(p, lib, layout);
@@ -160,4 +167,14 @@ export function compareStyles(project, lib, layoutFn) {
     rows.push({ style, total: e.total, perLF: e.perLF, hours: e.hours, weight: e.weight });
   }
   return rows;
+}
+
+/** Same layout in every look-book design (js/data/looks.js). */
+export function compareLooks(project, lib, layoutFn) {
+  return LOOK_KEYS.map((key) => {
+    const p = deepClone(project);
+    if (p.system.look !== key) applyLook(p.system, key);
+    const e = estimate(p, lib, buildModel(p, lib, layoutFn(p)));
+    return { look: key, total: e.total, perLF: e.perLF };
+  });
 }

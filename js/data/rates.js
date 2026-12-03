@@ -25,7 +25,10 @@ export function defaultRates() {
       fabPerGate: 3.5,
       fabHandrailPerLF: 0.2,
       fabPerBracket: 0.1,
-      fabPerCasting: 0.08, // collars, baskets, scrolls
+      fabPerCasting: 0.08, // collars, baskets, scrolls, knuckles, spears, panels — welded on
+      // Look-book ornament work made in the shop from bar stock, hours per piece.
+      // Added on top of the per-LF rate above.
+      fabOrn: { ring: 0.15, rung: 0.05, arch: 0.2, belly: 0.2, loop: 0.3, lozenge: 0.3, twist: 0.12, shortPicket: 0.05, quatrefoil: 0.35, scroll: 0.15, rolled: 0.75 },
       installPerLF: 0.3,
       installPerPost: { 'top-plate': 0.35, 'side-fascia': 0.45, 'core-drilled': 0.6, embedded: 0.25 },
       installPerGate: 1.5,

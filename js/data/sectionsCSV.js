@@ -22,7 +22,7 @@ export const FAMILIES = {
   chan: 'Channel',
   cable: 'Cable',
 };
-export const USES = ['post', 'rail', 'picket', 'hbar', 'handrail', 'frame'];
+export const USES = ['post', 'rail', 'picket', 'hbar', 'handrail', 'frame', 'cap', 'orn'];
 const DEFAULT_FAMILY = { rect: 'mtube', round: 'rtube', sqbar: 'bar', rdbar: 'bar', flat: 'bar', chan: 'chan', angle: 'angle' };
 const GEOM = ['shape', 'a', 'b', 't'];
 const EDITABLE = ['name', 'family', 'uses', 'stockFt', 'costPerFt', 'wtPerFt', 'Sx', 'source', 'mat', 'grade', 'rate'];
