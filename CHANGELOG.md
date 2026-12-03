@@ -5,6 +5,25 @@ All notable changes to RailFlow. Versions follow [semantic versioning](https://s
 **major** = anything that changes a saved bid's price or breaks a saved file.
 The version shows in the app header next to **Issues**.
 
+## [1.3.0] — 2026-12-03
+
+### Added
+- **Settings & branding** (File › Settings & branding):
+  - company name, address, phone, email, website and license number;
+  - **logo upload**, downscaled and saved locally;
+  - report accent color, proposal title, signature line and footer/terms;
+  - customer price shown as a **lump sum** or as **subtotal / sales tax / total**.
+- **Private shop data import** with a preview:
+  - **shop packs** (`templates/shop-pack.example.json`);
+  - **steel shapes databases** (`fam / mat / desig / grade / size1 / size2 / thick / plf / std` rows). Railing-size rows become sections with the supplier's verified lb/ft, grade, material and stock length;
+  - library backups.
+
+  Shop packs can also be exported. Nothing is ever deleted on import. See `docs/PRIVATE_DATA.md`.
+- **Pricing method**: optional carbon-steel $/lb by shape family (tube & pipe, HR angle & bar, DOM) and a galvanizing billing-weight factor (e.g. 1.06×). A Settings tab gathers the shop's rates, tax, markups and galvanizing in one place.
+- Sections can carry a **material** (size pickers only offer sizes stocked in the job's material) and a **hidden** flag. Libraries › Sections adds show/hide checkboxes and "show / hide all matching".
+- Size pickers are sorted by profile family, then by size.
+- `private/` folder and `.gitignore` rules that keep shop data, price books, shape databases, shop packs and handoff bundles out of git.
+
 ## [1.2.0] — 2026-12-03
 
 ### Added

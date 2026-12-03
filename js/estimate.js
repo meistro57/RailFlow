@@ -1,7 +1,7 @@
 // filename: web/js/estimate.js
 // BOM + rates -> priced estimate. Pure functions; no DOM.
 
-import { weightPerFt, perimeter, BASE_PLATES, plateWeight, MATERIALS, STYLE_DEFAULTS } from './data/sections.js';
+import { weightPerFt, perimeter, BASE_PLATES, plateWeight, MATERIALS, STYLE_DEFAULTS, rateKey } from './data/sections.js';
 import { pickPart, ROLES } from './data/catalog.js';
 import { buildModel } from './geometry.js';
 import { applyStyle } from './state.js';
@@ -41,8 +41,10 @@ export function estimate(project, lib, model) {
     const sticks = sec.stockFt ? Math.ceil(wantFt / sec.stockFt - 1e-9) : 0;
     const buyFt = R.material.buyFullSticks && sticks ? sticks * sec.stockFt : wantFt;
     const wpf = weightPerFt(sec, mat);
-    const cost = sec.costPerFt != null && sec.costPerFt !== '' ? buyFt * +sec.costPerFt : buyFt * wpf * perLb;
-    stock.push({ key, name: sec.name, roles: [...rec.roles], netFt, buyFt, sticks, stockFt: sec.stockFt, wpf, netWeight: netFt * wpf, buyWeight: buyFt * wpf, cost, area: netFt * perimeter(sec) / 12 });
+    const fam = mat === 'steel' ? +(R.material.perLbByFamily || {})[rateKey(sec)] : 0;
+    const rate = fam > 0 ? fam : perLb;
+    const cost = sec.costPerFt != null && sec.costPerFt !== '' ? buyFt * +sec.costPerFt : buyFt * wpf * rate;
+    stock.push({ perLb: rate, key, name: sec.name, roles: [...rec.roles], netFt, buyFt, sticks, stockFt: sec.stockFt, wpf, netWeight: netFt * wpf, buyWeight: buyFt * wpf, cost, area: netFt * perimeter(sec) / 12 });
   }
   stock.sort((a, b) => b.cost - a.cost);
 
@@ -70,7 +72,7 @@ export function estimate(project, lib, model) {
   const weight = stock.reduce((s, l) => s + l.netWeight, 0) + plates.reduce((s, p) => s + p.weight, 0);
   const area = stock.filter((l) => !l.roles.includes('cable')).reduce((s, l) => s + l.area, 0) + plates.reduce((s, p) => s + p.area, 0);
   const fin = R.finish[sys.finish] || R.finish.none;
-  const finishRaw = weight * (fin.perLb || 0) + area * (fin.perSqft || 0);
+  const finishRaw = weight * (fin.weightFactor || 1) * (fin.perLb || 0) + area * (fin.perSqft || 0);
   const finishCost = finishRaw > 0 ? Math.max(fin.minCharge || 0, finishRaw) : 0;
 
   // ---- labor ----

@@ -6,8 +6,8 @@
   <img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-333333?style=flat-square&amp;logo=threedotjs">
   <img alt="Local first" src="https://img.shields.io/badge/Local-first-ef762d?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-e0592a?style=flat-square">
-  <img alt="Testing" src="https://img.shields.io/badge/tests-42%20%2B%201500--run%20fuzz-526d82?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-e0592a?style=flat-square">
+  <img alt="Testing" src="https://img.shields.io/badge/tests-53%20%2B%201500--run%20fuzz-526d82?style=flat-square">
 </p>
 
 <p align="center"><strong>From the first measurement to the customer proposal.</strong></p>
@@ -375,6 +375,7 @@ railflow/
 │   ├── data/
 │   │   ├── sections.js      section library, weight & S from geometry, plates, style defaults
 │   │   ├── sectionsCSV.js   section CSV export, validated import with preview
+│   │   ├── shopImport.js    shop packs + steel-shapes DB → library (preview, never deletes)
 │   │   ├── catalog.js       parts by role, maker fallback, CSV import / export
 │   │   └── rates.js         labor, production, finishes, markups, code bases
 │   ├── version.js           the app version (shown in the header; see CHANGELOG.md)
@@ -391,7 +392,9 @@ railflow/
 │   └── ui/                  wizard, estimate panel, libraries, proposal, dialogs, form kit, icons
 ├── vendor/three/            Three.js r187 (MIT)
 ├── fonts/                   Barlow (OFL)
-├── docs/                    README art
+├── docs/                    README art, PRIVATE_DATA.md (importing shop data)
+├── templates/               shop-pack and steel-DB examples (placeholder values only)
+├── private/                 git-ignored — your shop's real data files
 ├── test/                    node:test suite (npm test)
 ├── main.go / go.mod         optional shop server: app embedded, JSON file storage, LAN sharing
 ├── serve.py                 static server (no Go needed)
@@ -399,6 +402,10 @@ railflow/
 ```
 
 No build step for the app. Edit a `.js` file and refresh — with `serve.py` or `railflow -dev`; a plain `railflow` build serves its embedded copy until you rebuild.
+
+## Your shop's data stays private
+
+The repo ships templates and importers, never a shop's prices. Company details, logo, report look and pricing method are set in **File › Settings & branding**. A supplier steel-shapes database or a complete *shop pack* is imported from the same place and saved in your browser or the shop server's `data/` folder, both outside git. See [docs/PRIVATE_DATA.md](docs/PRIVATE_DATA.md) and [templates/](templates/).
 
 ## Versioning
 

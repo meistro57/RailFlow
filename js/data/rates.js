@@ -8,6 +8,9 @@ export function defaultRates() {
     labor: { shopRate: 85, fieldRate: 95, draftRate: 75, crewSize: 2 },
     material: {
       perLb: { steel: 1.15, stainless: 4.9, aluminum: 3.9 },
+      // Optional carbon-steel $/lb by shape family, the way supplier counter sheets
+      // price them. Blank (null) = use the steel $/lb above for everything.
+      perLbByFamily: { tube: null, anglebar: null, dom: null },
       platePerLb: 1.05,
       wastePct: 10,
       buyFullSticks: true,
@@ -32,14 +35,16 @@ export function defaultRates() {
       draftingPerLF: 0.03,
       fieldMeasure: 2,
     },
+    // finish $ = max(minCharge, weight x weightFactor x perLb + area x perSqft).
+    // weightFactor lets a galvanizer's billing weight (e.g. 1.06 x black weight) be modelled.
     finish: {
-      none:          { name: 'Mill / bare',                perLb: 0,    perSqft: 0,    minCharge: 0 },
-      primer:        { name: 'Shop primer',                perLb: 0,    perSqft: 0.65, minCharge: 0 },
-      powder:        { name: 'Powder coat',                perLb: 0,    perSqft: 3.25, minCharge: 150 },
-      galv:          { name: 'Hot-dip galvanize',          perLb: 0.55, perSqft: 0,    minCharge: 250 },
-      duplex:        { name: 'Galvanize + powder (duplex)', perLb: 0.55, perSqft: 3.75, minCharge: 400 },
-      brushed:       { name: '#4 brushed (stainless)',     perLb: 0,    perSqft: 2.5,  minCharge: 0 },
-      anodized:      { name: 'Clear anodized (aluminum)',  perLb: 0,    perSqft: 2.1,  minCharge: 200 },
+      none:          { name: 'Mill / bare',                perLb: 0,    perSqft: 0,    minCharge: 0, weightFactor: 1 },
+      primer:        { name: 'Shop primer',                perLb: 0,    perSqft: 0.65, minCharge: 0, weightFactor: 1 },
+      powder:        { name: 'Powder coat',                perLb: 0,    perSqft: 3.25, minCharge: 150, weightFactor: 1 },
+      galv:          { name: 'Hot-dip galvanize',          perLb: 0.55, perSqft: 0,    minCharge: 250, weightFactor: 1 },
+      duplex:        { name: 'Galvanize + powder (duplex)', perLb: 0.55, perSqft: 3.75, minCharge: 400, weightFactor: 1 },
+      brushed:       { name: '#4 brushed (stainless)',     perLb: 0,    perSqft: 2.5,  minCharge: 0, weightFactor: 1 },
+      anodized:      { name: 'Clear anodized (aluminum)',  perLb: 0,    perSqft: 2.1,  minCharge: 200, weightFactor: 1 },
     },
     other: { shopConsumablesPerHr: 6, delivery: 150, mobilizationPerTrip: 125, trips: 2, permitAllowance: 0, engineeringAllowance: 0 },
     markup: { materialPct: 15, overheadPct: 20, contingencyPct: 5, profitPct: 12, taxOnMaterialPct: 0 },
