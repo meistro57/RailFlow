@@ -5,6 +5,20 @@ All notable changes to RailFlow. Versions follow [semantic versioning](https://s
 **major** = anything that changes a saved bid's price or breaks a saved file.
 The version shows in the app header next to **Issues**.
 
+Every change adds a line under **[Unreleased]** (Added / Changed / Fixed). At release, that heading becomes the new version and date.
+
+## [Unreleased]
+
+### Changed
+- **Libraries › Sections** shows sizes in shop notation: fractions and gauges (`1-1/2 × 1-1/2 × 3/16`, `16 ga`, `1.900 OD × .145`) instead of decimals, with short profile names. It is sorted by family and then size.
+
+### Added
+- Sections filters for **source** (built-in / imported steel DB / custom), **shown vs hidden**, and **material**. Search also matches grade and gauge (`16ga`, `A500`).
+- A note counting imported steel-DB sizes and how many are in the size pickers, with a one-click "list the imported sizes".
+
+### Fixed
+- Imported steel-DB sizes showed as editable custom rows. They are now read-only verified rows, tagged `imported` and still deletable.
+
 ## [1.3.0] — 2026-12-03
 
 ### Added
