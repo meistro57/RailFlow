@@ -237,9 +237,9 @@ export function baseDiff(lib, base) {
 
 /**
  * Reset imported private data back to the built-in base. Returns a NEW library:
- *   'imports' — drop steel-database sizes only; custom sizes, parts and rates stay.
- *   'all'     — sections, purchased parts and rates go back to the factory rows.
- * Company details and branding are never touched (that is a different reset).
+ *   'imports'    — drop steel-database sizes only; custom sizes, parts and rates stay.
+ *   'all'        — sections, purchased parts and rates go back to the factory rows.
+ *   'everything' — also company details, logo and report wording (a shop pack sets those).
  */
 export function resetToBase(lib, base, mode = 'all') {
   const before = baseDiff(lib, base);
@@ -251,6 +251,7 @@ export function resetToBase(lib, base, mode = 'all') {
   out.sections = JSON.parse(JSON.stringify(base.sections));
   out.catalog = JSON.parse(JSON.stringify(base.catalog));
   out.rates = JSON.parse(JSON.stringify(base.rates));
+  if (mode === 'everything') { out.company = JSON.parse(JSON.stringify(base.company)); out.report = JSON.parse(JSON.stringify(base.report)); }
   return { lib: out, before, removed: { sections: before.imported + before.custom, parts: before.extraParts } };
 }
 
