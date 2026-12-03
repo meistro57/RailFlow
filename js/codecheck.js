@@ -4,7 +4,7 @@
 // connection design are not checked. Always confirm with the AHJ / engineer.
 
 import { CODE_BASES } from './data/rates.js';
-import { sectionModulus, yieldKsi, isRound } from './data/sections.js';
+import { sectionModulus, yieldKsi, isRound, screenable } from './data/sections.js';
 import { inch } from './util.js';
 
 export function codeBasis(project) {
@@ -75,8 +75,12 @@ export function codeCheck(project, lib, model) {
   const post = model.sections?.post || secMap[sys.post], top = model.sections?.top || secMap[sys.top];
   const mat = sys.material;
   const spacing = Math.max(0, ...legs.map((l) => l.maxBay || 0)); // widest post spacing, in
-  const ratio = (M, sec) => { const S = sectionModulus(sec); if (!(S > 0)) return null; return (M / S) / (0.6 * yieldKsi(sec, mat) * 1000); };
+  const ratio = (M, sec) => { if (!screenable(sec)) return null; const S = sectionModulus(sec); if (!(S > 0)) return null; return (M / S) / (0.6 * yieldKsi(sec, mat) * 1000); };
   const verdict = (r) => (r == null ? 'info' : r <= 0.9 ? 'ok' : r <= 1.0 ? 'warn' : 'fail');
+  // A section the screen can't evaluate (angles, custom shapes without a verified Sx) is
+  // reported as NOT EVALUATED — never as a pass.
+  const pct = (r) => (r != null ? Math.round(r * 100) + '%' : '— not evaluated');
+  const ne = (r, sec) => (r == null ? ` Not evaluated: no reliable section modulus for ${sec.name}; size it from the maker's tables or enter a verified Sx in Libraries › Sections.` : '');
   if (sys.style !== 'frameless' && post) {
     // Each post is screened as a cantilever from its base with the governing top
     // load at the top: max(200 lb, 50 plf x post spacing under IBC). The 200 lb
@@ -88,20 +92,20 @@ export function codeCheck(project, lib, model) {
     const arm = Hmax + (sys.mounting === 'side-fascia' ? 10 : 0);
     const Ppost = Math.max(P, wPlf * spacing / 12);
     const r = ratio(Ppost * arm, post);
-    add(verdict(r), `Post bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${post.name} cantilevered ${inch(arm)} under ${Math.round(Ppost)} lb at the top${Ppost > P ? ` (${wPlf} plf × ${inch(spacing)} spacing)` : ''} (0.6·Fy allowable).`, 'Structure (screening)');
+    add(verdict(r), `Post bending ${pct(r)}`, `${post.name}${post.rotated ? ' (rotated)' : ''} as a free cantilever ${inch(arm)} long under ${Math.round(Ppost)} lb at the top${Ppost > P ? ` (${wPlf} plf × ${inch(spacing)} spacing)` : ''}, 0.6·Fy allowable. Conservative: every post, end or intermediate, is checked for the full load with no help from the top rail — the load can land right over any post.${ne(r, post)}`, 'Structure (screening)');
   }
   if (top && sys.style !== 'frameless') {
     if (spacing > 0) {
       const M = Math.max(P * spacing / 4, w * spacing * spacing / 8);
       const r = ratio(M, top);
-      add(verdict(r), `Top rail bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${top.name} spanning ${inch(spacing)} between posts.`, 'Structure (screening)');
+      add(verdict(r), `Top rail bending ${pct(r)}`, `${top.name}${top.rotated ? ' (rotated)' : ''} simply supported over ${inch(spacing)} between posts.${ne(r, top)}`, 'Structure (screening)');
     }
   }
   const hr = model.sections?.handrail || secMap[sys.handrail.section];
   if (hr && (sys.handrail.mode !== 'none' || legs.some((l) => l.wallRail))) {
     const span = Math.max(sys.handrail.bracketSpacing || 48, ...legs.filter((l) => l.hr?.separate && l.kind !== 'level').map((l) => l.maxBay || 0));
     const r = ratio(Math.max(P * span / 4, w * span * span / 8), hr);
-    add(verdict(r), `Handrail bending ${r != null ? Math.round(r * 100) + '%' : ''}`, `${hr.name} spanning ${inch(span)} between brackets.`, 'Structure (screening)');
+    add(verdict(r), `Handrail bending ${pct(r)}`, `${hr.name} spanning ${inch(span)} between brackets.${ne(r, hr)}`, 'Structure (screening)');
   }
   if (sys.style === 'cable') {
     const span = Math.max(...legs.map((l) => l.maxBay || 0));

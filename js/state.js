@@ -47,6 +47,7 @@ export function newProject(lib, template = 'stoop') {
       guardHeight: CODE_BASES.IRC2021.guardHeight, stairGuardHeight: CODE_BASES.IRC2021.stairGuardHeight, bottomGap: 3.5,
       gap: sd.gap, cableSpacing: 3,
       post: sd.post, postSpacing: sd.spacing, top: sd.top, bottom: sd.bottom, infill: sd.infill, postTops: 'under',
+      orient: { post: 'std', top: 'std', bottom: 'std', infill: 'std', gateFrame: 'std' },
       orn: { collars: true, basketEvery: 3, scrolls: 2, finials: true },
       handrail: { mode: 'stairs', section: 'P1.5STD', height: 36, ends: 'return', bracketSpacing: 48 },
       gateFrame: 'MT1.5x1.5x11',
@@ -59,6 +60,23 @@ export function newProject(lib, template = 'stoop') {
     clarifications: lib.rates.clarifications,
     scopeNotes: '',
   };
+}
+
+/**
+ * Switch a project's code basis (#2). Guard heights follow the new basis' defaults
+ * unless the user overrode them (any value other than the old basis' default); an
+ * override is kept, raised to the new minimum if it falls short.
+ */
+export function applyCodeBasis(p, newKey, oldKey = 'IRC2021') {
+  const basisOf = (k) => (k === 'CUSTOM' ? { ...CODE_BASES.CUSTOM, ...(p.code?.custom || {}) } : CODE_BASES[k]);
+  const b = basisOf(newKey), ob = basisOf(oldKey) || CODE_BASES.IRC2021;
+  if (!b) return p;
+  const sys = p.system;
+  for (const k of ['guardHeight', 'stairGuardHeight']) {
+    const overridden = Math.abs(sys[k] - ob[k]) > 0.01;
+    sys[k] = overridden ? Math.max(sys[k], b[k]) : b[k];
+  }
+  return p;
 }
 
 /** Apply a style's recommended members (keeps layout, mounting, finish). */
