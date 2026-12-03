@@ -159,6 +159,17 @@ test('removing imported sizes keeps the ones added by hand, the parts and the ra
   assert.equal(baseDiff(r.lib, base).imported, 0);
 });
 
+test('clearing imported shop data puts company and branding back too', () => {
+  const { base, lib } = importedLib();
+  assert.equal(lib.company.name, 'Shop', 'the shop pack set a company');
+  const r = resetToBase(lib, base, 'everything');
+  assert.deepEqual(r.lib.company, base.company);
+  assert.deepEqual(r.lib.report, base.report);
+  assert.deepEqual(r.lib.sections.map((s) => s.key), base.sections.map((s) => s.key));
+  assert.deepEqual(r.lib.catalog.map((p) => p.id), base.catalog.map((p) => p.id));
+  assert.equal(r.lib.rates.labor.shopRate, base.rates.labor.shopRate);
+});
+
 test('factory reset puts sections, parts and rates back and keeps company + branding', () => {
   const { base, lib } = importedLib();
   const r = resetToBase(lib, base, 'all');

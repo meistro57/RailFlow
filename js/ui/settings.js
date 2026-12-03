@@ -129,7 +129,7 @@ export function openSettings(app, tab = 'brand') {
           <p style="margin-top:0">Your company, branding, changed rates, custom and imported sections, and priced parts as one shop pack — to move to another machine or keep as a backup. Treat it as private.</p>
           <button class="btn small" data-do="exportPack">${icon('down')}Download shop pack</button></div>
         <div class="group"><h3>Reset to base <span class="sub">undo an import</span></h3>
-          <p style="margin-top:0">RailFlow always carries the factory library, so an import can be undone. Your company details, logo and report wording stay either way.</p>
+          <p style="margin-top:0">RailFlow always carries the factory library, so an import can be undone. Pick how much to put back.</p>
           <ul style="margin:0 0 10px;padding-left:18px">
             <li>${d.imported ? `<b>${d.imported}</b> sizes came from a steel database` : 'No steel-database sizes are loaded'}${d.imported && used ? ` — ${used} used in the open bid` : ''}.</li>
             <li>${d.custom ? `<b>${d.custom}</b> sizes you added yourself` : 'No sizes added by hand'}${d.editedSections ? `, ${d.editedSections} built-in sizes edited` : ''}.</li>
@@ -137,8 +137,9 @@ export function openSettings(app, tab = 'brand') {
           </ul>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${d.imported ? `<button class="btn small" data-do="resetImports">${icon('trash')}Remove ${d.imported} imported size${d.imported > 1 ? 's' : ''}</button>` : ''}
-            <button class="btn small danger" data-do="resetBase" ${d.imported + d.custom + d.extraParts + d.editedSections + d.editedParts + d.ratePaths.length ? '' : 'disabled'}>Reset sections, parts &amp; rates to base</button></div>
-          <div class="help" style="margin-top:6px">Removing imported sizes keeps the ones you added by hand, your parts and your rates. The factory reset puts all of them back as they ship. A bid that used a size that goes away falls back to the style default and says so in the code check.</div></div>
+            <button class="btn small" data-do="resetBase" ${d.imported + d.custom + d.extraParts + d.editedSections + d.editedParts + d.ratePaths.length ? '' : 'disabled'}>Reset sections, parts &amp; rates to base</button>
+            <button class="btn small danger" data-do="resetEverything">Clear imported shop data</button></div>
+          <div class="help" style="margin-top:6px">Removing imported sizes keeps the ones you added by hand, your parts and your rates. Resetting to base puts sections, parts and rates back as they ship and keeps your company details. Clearing imported shop data puts everything back, including the company details, logo and report wording a shop pack would have set. A bid that used a size that goes away falls back to the style default and says so in the code check.</div></div>
         <p style="color:var(--ink-3);font-size:13px">${work.sections.length} sections (${imported} from a steel database) · ${work.catalog.length} parts · ${work.company?.logo ? 'logo set' : 'no logo'} · storage: ${esc(app.storage.label)}</p>`;
     },
   };
@@ -199,7 +200,8 @@ export function openSettings(app, tab = 'brand') {
       download(`${(work.company?.name || 'shop').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-shop-pack.private.json`, JSON.stringify(pack, null, 1), 'application/json');
       toast('Downloading — keep it out of the repo');
     }
-    if (act === 'resetImports' || act === 'resetBase') {
+    if (act === 'resetImports' || act === 'resetBase' || act === 'resetEverything') {
+      const mode = act === 'resetImports' ? 'imports' : act === 'resetEverything' ? 'everything' : 'all';
       const base = defaultLibrary(), d = baseDiff(work, base), baseKeys = new Set(base.sections.map((s) => s.key));
       const used = usedKeys().filter((k) => { const s = work.sections.find((x) => x.key === k); return s && (act === 'resetImports' ? isImportedSection(s) : !baseKeys.has(k)); }).length;
       const falls = used ? ` ${used} of the sizes the open bid uses ${used === 1 ? 'goes' : 'go'} away, so the bid falls back to the style default and is flagged in the code check.` : '';
@@ -210,13 +212,17 @@ export function openSettings(app, tab = 'brand') {
       if (d.ratePaths.length) lose.push(`${plural(d.ratePaths.length, 'rate value', 'rate values')} back to factory numbers`);
       const msg = act === 'resetImports'
         ? `Remove ${plural(d.imported, 'size', 'sizes')} that came from a steel database? Sizes you added by hand, your parts and your rates stay.${falls}`
-        : `Put sections, parts and rates back to the factory base? ${lose.join(', ')}. Company details and branding stay.${falls}`;
+        : act === 'resetEverything'
+          ? `Clear the imported shop data and start from the factory library? ${lose.length ? `${lose.join(', ')}, and the company details, logo and report wording go back to the factory.` : 'The company details, logo and report wording go back to the factory.'}${falls}`
+          : `Put sections, parts and rates back to the factory base? ${lose.join(', ')}. Company details and branding stay.${falls}`;
       if (!(await confirmBox(msg, { ok: act === 'resetImports' ? 'Remove' : 'Reset', danger: true }))) return;
-      const r = resetToBase(work, base, act === 'resetImports' ? 'imports' : 'all');
+      const r = resetToBase(work, base, mode);
       work = r.lib; markDirty(); draw();
       toast(act === 'resetImports'
         ? `${plural(r.removed.sections, 'imported size', 'imported sizes')} removed — Save settings to keep it`
-        : `Back to the factory base: ${plural(r.removed.sections, 'size', 'sizes')} and ${plural(r.removed.parts, 'part', 'parts')} removed — Save settings to keep it`, 5000);
+        : act === 'resetEverything'
+          ? `Imported shop data cleared — ${plural(r.removed.sections, 'size', 'sizes')} and ${plural(r.removed.parts, 'part', 'parts')} gone, company details back to factory. Save settings to keep it`
+          : `Back to the factory base: ${plural(r.removed.sections, 'size', 'sizes')} and ${plural(r.removed.parts, 'part', 'parts')} removed — Save settings to keep it`, 5000);
     }
     if (act === 'import') {
       const f = await pickFile('.json,application/json'); if (!f) return;

@@ -9,6 +9,11 @@ Every change adds a line under **[Unreleased]** (Added / Changed / Fixed). At re
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-03
+
+### Added
+- **Clear imported shop data** in Settings › Private shop data (#18): one button puts the company details, logo, report wording, rates, parts and sizes back to the factory library, for when a shop pack or a pile of imports has to come out in one go. The narrower options stay — remove just the imported sizes, or reset sections, parts and rates and keep your branding.
+
 ## [1.5.0] — 2026-12-03
 
 ### Changed
