@@ -8,8 +8,8 @@ const NS = 'http://www.w3.org/2000/svg';
 const FILL = { concrete: 'var(--pl-concrete)', deck: 'var(--pl-deck)', wood: 'none', wall: 'var(--pl-wall)' };
 
 export class PlanView {
-  constructor(el, { onPick } = {}) {
-    this.el = el; this.onPick = onPick;
+  constructor(el, { onPick, onDimEdit } = {}) {
+    this.el = el; this.onPick = onPick; this.onDimEdit = onDimEdit;
     this.svg = document.createElementNS(NS, 'svg');
     this.svg.setAttribute('role', 'img'); this.svg.setAttribute('aria-label', 'Plan view of the railing layout');
     el.appendChild(this.svg);
@@ -25,7 +25,7 @@ export class PlanView {
       #${el.id} .hit { fill: none; stroke: transparent; cursor: pointer; }
       #${el.id} .post { fill: var(--pl-ink); }
       #${el.id} .dim { stroke: var(--pl-blue); fill: none; }
-      #${el.id} .dimt { fill: var(--pl-blue); font-family: 'Barlow SC', 'Barlow', sans-serif; font-weight: 600; }
+      #${el.id} .dimt { fill: var(--pl-blue); font-family: 'Barlow SC', 'Barlow', sans-serif; font-weight: 600; cursor: pointer; }
       #${el.id} .lbl { fill: var(--pl-ink2); font-family: 'Barlow SC', 'Barlow', sans-serif; font-weight: 600; }
       #${el.id} .ctx { stroke: var(--pl-ink2); }
       #${el.id} .gate { stroke: #e0592a; fill: none; }`;
@@ -41,7 +41,10 @@ export class PlanView {
       if (drag.moved) { this.vb.x = drag.vb.x - dx * k; this.vb.y = drag.vb.y - dy * k; this.userMoved = true; this.applyVB(); }
     });
     this.svg.addEventListener('pointerup', (e) => {
-      if (drag && !drag.moved) { const t = e.target.closest?.('[data-path]'); this.onPick?.(t ? { path: t.dataset.path, leg: +t.dataset.leg } : null); }
+      if (drag && !drag.moved) {
+        if (e.target.closest?.('[data-dim]')) { drag = null; return; } // double-clicking a dimension edits it
+        const t = e.target.closest?.('[data-path]'); this.onPick?.(t ? { path: t.dataset.path, leg: +t.dataset.leg } : null);
+      }
       drag = null;
     });
     this.svg.addEventListener('wheel', (e) => {
@@ -53,7 +56,12 @@ export class PlanView {
       this.vb.x += (this.vb.w - nw) * fx; this.vb.y += (this.vb.h - nh) * fy; this.vb.w = nw; this.vb.h = nh;
       this.userMoved = true; this.redraw();
     }, { passive: false });
-    this.svg.addEventListener('dblclick', () => { this.userMoved = false; this.fit(); this.redraw(); });
+    this.svg.addEventListener('dblclick', (e) => {
+      const t = e.target.closest?.('[data-dim]');
+      const dm = t && this.model?.dims.find((d) => d.path === t.dataset.dim && d.leg === +t.dataset.leg);
+      if (dm && this.onDimEdit) { e.preventDefault(); this.onDimEdit(dm); return; }
+      this.userMoved = false; this.fit(); this.redraw();
+    });
     this.ro = new ResizeObserver(() => { this.fit(!this.userMoved); this.redraw(); }); this.ro.observe(el);
   }
 
@@ -155,7 +163,7 @@ export class PlanView {
       const tick = (p) => `M${p[0] - Math.cos(ang + Math.PI / 4) * t} ${p[1] - Math.sin(ang + Math.PI / 4) * t}L${p[0] + Math.cos(ang + Math.PI / 4) * t} ${p[1] + Math.sin(ang + Math.PI / 4) * t}`;
       parts.push(`<path d="M${dm.a[0] - n[0] * 4} ${dm.a[1] - n[1] * 4}L${a[0] - n[0] * 4 * k} ${a[1] - n[1] * 4 * k}M${dm.b[0] - n[0] * 4} ${dm.b[1] - n[1] * 4}L${b[0] - n[0] * 4 * k} ${b[1] - n[1] * 4 * k}M${a[0]} ${a[1]}L${b[0]} ${b[1]}${tick(a)}${tick(b)}" class="dim" stroke-width="${sw(1)}"/>`);
       const txt = dm.kind === 'stair' && dm.risers ? `${ftIn(dm.len)}  ·  ${dm.risers}R` : dm.kind === 'ramp' ? `${ftIn(dm.len)} ramp` : ftIn(dm.len);
-      parts.push(`<text x="${tx}" y="${ty}" class="dimt" font-size="${fs}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${deg} ${tx} ${ty})" paint-order="stroke" style="stroke:light-dark(#fbfbfc,#131518)" stroke-width="${sw(4)}">${esc(txt)}</text>`);
+      parts.push(`<text x="${tx}" y="${ty}" class="dimt" font-size="${fs}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${deg} ${tx} ${ty})" paint-order="stroke" style="stroke:light-dark(#fbfbfc,#131518)" stroke-width="${sw(4)}" data-dim="${esc(dm.path)}" data-leg="${dm.leg}">${esc(txt)}</text>`);
     }
     // scale bar (5 ft)
     const sx = this.vb.x + 16 * k, sy = this.vb.y + this.vb.h - 18 * k;

@@ -3,7 +3,7 @@
 
 import { createStorage } from './storage.js';
 import { defaultLibrary, newProject, normalizeProject, normalizeLibrary, createStore, FINISH_COLORS, STYLES } from './state.js';
-import { resolveLayout, TEMPLATES } from './templates.js';
+import { resolveLayout, TEMPLATES, setLegLength } from './templates.js';
 import { buildModel } from './geometry.js';
 import { estimate, compareStyles, compareLooks } from './estimate.js';
 import { codeCheck, checkSummary } from './codecheck.js';
@@ -17,7 +17,7 @@ import { openProposal } from './ui/proposal.js';
 import { openDialog, toast, exportBox, pickFile, confirmBox, download } from './ui/dialogs.js';
 import { icon } from './ui/icons.js';
 import { VERSION } from './version.js';
-import { money, ftIn, inch, debounce, esc, deepClone, uid } from './util.js';
+import { money, ftIn, inch, debounce, esc, deepClone, uid, parseLen } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const app = { selection: null, refitNext: false, viewMode: '3d' };
@@ -122,6 +122,46 @@ $('selInfo').addEventListener('click', (e) => {
   }
 });
 
+// --------------------------------------------------------------- dimensions
+/** Double-click a dimension label in 3D or plan: type the size it should be. */
+app.editDimension = (dm) => {
+  const p = app.store.project, L = p.layout;
+  const templated = !(L.mode === 'custom' || L.template === 'custom');
+  const tplName = TEMPLATES[L.template]?.name || 'this template';
+  const leg = app.model?.legs.find((l) => l.path.id === dm.path && l.idx === dm.leg);
+  const cur = leg?.len ?? dm.len;
+  const run = leg?.path?.name ? `${esc(leg.path.name)}, leg ${dm.leg + 1}` : 'this run';
+  const api = openDialog({
+    title: 'Edit dimension', narrow: true,
+    body: `<p style="margin:0 0 10px">${run} — plan length${dm.kind !== 'level' ? ` of the ${esc(dm.kind)}` : ''}${dm.risers ? `, ${dm.risers} risers` : ''}.</p>
+      <div class="q"><label for="dimLen">Length</label><div class="len" id="dimLenBox">
+        <button type="button" data-step="-1" aria-label="Less">−</button>
+        <input class="inp" id="dimLen" value="${esc(ftIn(cur))}" inputmode="decimal" autocomplete="off" spellcheck="false">
+        <button type="button" data-step="1" aria-label="More">+</button></div>
+        <div class="help">Feet-inches any way you like: 12'6, 12-6, 150". Arrow keys nudge by an inch.</div></div>
+      ${templated ? `<div class="note">This bid is built from the <b>${esc(tplName)}</b> answers. Applying a size here switches it to the runs layout, keeping every other dimension as drawn. Size › Edit runs leg by leg shows the same numbers, and you can go back to the template any time.</div>` : ''}`,
+    foot: `<button class="btn" data-no>Cancel</button><button class="btn primary" data-yes>Apply</button>`,
+  });
+  const inp = api.root.querySelector('#dimLen');
+  const read = () => { const v = parseLen(inp.value); if (!isFinite(v) || v <= 0) { inp.classList.add('bad'); return null; } inp.classList.remove('bad'); return v; };
+  const apply = () => {
+    const v = read(); if (v == null) return;
+    app.store.mutate((pr) => {
+      if (templated) { pr.layout.custom = app.wizard.customFromCurrent(); pr.layout.mode = 'custom'; }
+      setLegLength(pr, dm.path, dm.leg, v);
+    });
+    if (templated) app.wizard.render();
+    app.select({ path: dm.path, leg: dm.leg });
+    api.close();
+    toast(`Dimension set to ${ftIn(v)}`);
+  };
+  api.root.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => { const v = read() ?? cur; inp.value = ftIn(Math.max(1, Math.round(v + (+b.dataset.step)))); inp.focus(); }; });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const v = read() ?? cur; inp.value = ftIn(Math.max(1, Math.round(v + (e.key === 'ArrowUp' ? 1 : -1)))); } });
+  api.root.querySelector('[data-no]').onclick = () => api.close();
+  api.root.querySelector('[data-yes]').onclick = apply;
+  inp.focus(); inp.select();
+};
+
 // --------------------------------------------------------------- exports
 app.exportBOM = () => {
   const e = app.est, p = app.store.project, q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -176,7 +216,7 @@ function setMode(m) {
   $('viewPlan').classList.toggle('hidden', m === '3d');
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
   $('camPill').style.display = m === 'plan' ? 'none' : '';
-  $('viewHint').textContent = m === 'plan' ? 'Drag to pan · scroll to zoom · double-click to fit · click a run to select' : 'Drag to orbit · right-drag to pan · scroll to zoom · click a rail to select';
+  $('viewHint').textContent = m === 'plan' ? 'Drag to pan · scroll to zoom · double-click a dimension to size it · double-click empty space to fit' : 'Drag to orbit · right-drag to pan · scroll to zoom · click a rail to select · double-click a dimension to size it';
   requestAnimationFrame(() => { app.viewer.resize(); if (!app.viewer.userMoved) app.viewer.setCam('iso'); app.plan.fit(!app.plan.userMoved); app.plan.redraw(); });
 }
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
@@ -267,7 +307,7 @@ function showHelp() {
     <p>Load real prices once in <b>Libraries → Parts catalog</b> (CSV import works) and tune <b>Labor & rates</b> to your shop. Every bid after that uses them.</p>` });
 }
 function showKeys() {
-  openDialog({ title: 'Keyboard shortcuts', narrow: true, body: `<table><tbody>${[['Ctrl+Z', 'Undo'], ['Ctrl+Y / Ctrl+Shift+Z', 'Redo'], ['Ctrl+S', 'Save'], ['Ctrl+O', 'Open bids'], ['Ctrl+P', 'Proposal'], ['↑ / ↓ in a length box', 'Nudge 1"'], ['Enter', 'Commit a length'], ['Esc', 'Clear selection']].map(([k, d]) => `<tr><td><kbd>${k}</kbd></td><td>${d}</td></tr>`).join('')}</tbody></table>` });
+  openDialog({ title: 'Keyboard shortcuts', narrow: true, body: `<table><tbody>${[['Ctrl+Z', 'Undo'], ['Ctrl+Y / Ctrl+Shift+Z', 'Redo'], ['Ctrl+S', 'Save'], ['Ctrl+O', 'Open bids'], ['Ctrl+P', 'Proposal'], ['Double-click a dimension', 'Type a new size in 3D or plan'], ['↑ / ↓ in a length box', 'Nudge 1"'], ['Enter', 'Commit a length'], ['Esc', 'Clear selection']].map(([k, d]) => `<tr><td><kbd>${k}</kbd></td><td>${d}</td></tr>`).join('')}</tbody></table>` });
 }
 { const v = document.getElementById('appVersion'); if (v) { v.textContent = `v${VERSION}`; v.setAttribute('aria-label', `RailFlow version ${VERSION} — changelog`); } }
 function showAbout() {
@@ -287,8 +327,8 @@ async function boot() {
   app.store = createStore(project, lib);
   viewerTheme = document.documentElement.dataset.theme || null;
 
-  app.viewer = new Viewer3D($('view3d'), { onPick: (s) => app.select(s) });
-  app.plan = new PlanView($('viewPlan'), { onPick: (s) => app.select(s) });
+  app.viewer = new Viewer3D($('view3d'), { onPick: (s) => app.select(s), onDimEdit: (dm) => app.editDimension(dm) });
+  app.plan = new PlanView($('viewPlan'), { onPick: (s) => app.select(s), onDimEdit: (dm) => app.editDimension(dm) });
   app.wizard = new Wizard(app);
   app.summary = new SummaryPanel(app);
   app.openLibraries = (tab) => openLibraries(app, tab);

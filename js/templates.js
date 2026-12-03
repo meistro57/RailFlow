@@ -335,3 +335,16 @@ export function legPoints(path) {
   }
   return pts;
 }
+
+/**
+ * Point one leg of the runs layout at a new plan length (inches). Legs after it move
+ * with the run. Returns false when the path or leg isn't there, so a stale dimension
+ * label can't write into the wrong leg.
+ */
+export function setLegLength(project, pathId, legIndex, inches) {
+  const path = (project?.layout?.custom?.paths || []).find((p) => p.id === pathId);
+  const leg = path?.legs?.[legIndex];
+  if (!leg || !(inches > 0)) return false;
+  leg.len = inches;
+  return true;
+}

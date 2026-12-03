@@ -13,8 +13,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const ACCENT = new THREE.Color('#e0592a');
 
 export class Viewer3D {
-  constructor(el, { onPick } = {}) {
-    this.el = el; this.onPick = onPick;
+  constructor(el, { onPick, onDimEdit } = {}) {
+    this.el = el; this.onPick = onPick; this.onDimEdit = onDimEdit;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
@@ -177,8 +177,10 @@ export class Viewer3D {
     }
     // dimension labels
     for (const dm of model.dims) {
-      const el = document.createElement('div'); el.className = 'dimlbl';
+      const el = document.createElement('div'); el.className = 'dimlbl edit';
       el.textContent = dm.kind === 'stair' && dm.risers ? `${ftIn(dm.len)} · ${dm.risers}R` : ftIn(dm.len);
+      el.title = 'Double-click to edit this dimension';
+      el.addEventListener('dblclick', (ev) => { ev.preventDefault(); ev.stopPropagation(); this.onDimEdit?.(dm); });
       const o = new CSS2DObject(el); o.position.copy(W([dm.mid[0], dm.mid[1], dm.mid[2] + (project.system.guardHeight || 36) + 10]));
       this.lblGroup.add(o);
     }

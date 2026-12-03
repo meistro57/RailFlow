@@ -234,6 +234,8 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .view.hidden { display: none; }
 #view3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .dimlbl { font: 600 12px var(--font-c); color: var(--blue); background: color-mix(in srgb, var(--sheet) 88%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent); padding: 1px 6px; border-radius: 9px; white-space: nowrap; pointer-events: none; }
+.dimlbl.edit { pointer-events: auto; cursor: pointer; }
+.dimlbl.edit:hover { border-color: var(--blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 22%, transparent); }
 .plan svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .plan svg:active { cursor: grabbing; }
 .stage-foot { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; z-index: 5; }
