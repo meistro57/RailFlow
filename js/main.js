@@ -15,6 +15,7 @@ import { openLibraries } from './ui/libraries.js';
 import { openProposal } from './ui/proposal.js';
 import { openDialog, toast, exportBox, pickFile, confirmBox, download } from './ui/dialogs.js';
 import { icon } from './ui/icons.js';
+import { VERSION } from './version.js';
 import { money, ftIn, inch, debounce, esc, deepClone, uid } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -263,8 +264,9 @@ function showHelp() {
 function showKeys() {
   openDialog({ title: 'Keyboard shortcuts', narrow: true, body: `<table><tbody>${[['Ctrl+Z', 'Undo'], ['Ctrl+Y / Ctrl+Shift+Z', 'Redo'], ['Ctrl+S', 'Save'], ['Ctrl+O', 'Open bids'], ['Ctrl+P', 'Proposal'], ['↑ / ↓ in a length box', 'Nudge 1"'], ['Enter', 'Commit a length'], ['Esc', 'Clear selection']].map(([k, d]) => `<tr><td><kbd>${k}</kbd></td><td>${d}</td></tr>`).join('')}</tbody></table>` });
 }
+{ const v = document.getElementById('appVersion'); if (v) { v.textContent = `v${VERSION}`; v.setAttribute('aria-label', `RailFlow version ${VERSION} — changelog`); } }
 function showAbout() {
-  openDialog({ title: 'About RailFlow Estimator', narrow: true, body: `<p style="margin-top:0">Residential railing design and pricing. Runs entirely on your machine; no data leaves it.</p>
+  openDialog({ title: 'About RailFlow Estimator', narrow: true, body: `<p style="margin-top:0"><b>Version ${VERSION}</b> · <a href="https://github.com/meistro57/RailFlow/blob/main/CHANGELOG.md" target="_blank" rel="noopener">What's new</a></p><p>Residential railing design and pricing. Runs entirely on your machine; no data leaves it.</p>
     <p><b>Limits.</b> Code checks are screening checks against the selected basis (IRC 2021 by default) — not an engineering design. Anchorage, substrate, welds, glass and connections are not checked. Confirm with the AHJ and an engineer where required.</p>
     <p><b>Prices.</b> Purchased-part prices ship as placeholders with blank part numbers. Manufacturer names describe each maker's general product families; verify every item against their current catalogs.</p>
     <p style="color:var(--ink-3);font-size:13px">Storage: ${esc(app.storage.label)} · Three.js r187 (MIT) · Barlow fonts (OFL)</p>` });
