@@ -2,8 +2,8 @@
 // The questionnaire: nine short steps that drive the model live.
 
 import { TEMPLATES } from '../templates.js';
-import { STYLES, FINISH_COLORS, applyStyle } from '../state.js';
-import { BASE_PLATES, weightPerFt, isRound } from '../data/sections.js';
+import { STYLES, FINISH_COLORS, applyStyle, applyCodeBasis } from '../state.js';
+import { BASE_PLATES, weightPerFt, isRound, isOrientable } from '../data/sections.js';
 import { MANUFACTURERS, ROLES } from '../data/catalog.js';
 import { CODE_BASES } from '../data/rates.js';
 import { resolvePart } from '../estimate.js';
@@ -59,6 +59,7 @@ export class Wizard {
     this.stepsEl.querySelectorAll('.step-dot').forEach((b, i) => { b.classList.toggle('on', i === this.step); b.classList.toggle('done', i < this.step); b.setAttribute('aria-selected', String(i === this.step)); });
     this.head.innerHTML = `<div class="kicker">Step ${this.step + 1} of ${STEPS.length}</div><h2>${s.h}</h2><p>${s.p}</p>`;
     const y = this.body.scrollTop;
+    this._prevBasis = this.p.code.basis;
     this.body.innerHTML = this[`r_${s.id}`]();
     this.body.scrollTop = y;
     this.back.disabled = this.step === 0;
@@ -77,7 +78,8 @@ export class Wizard {
   onCommit(path, v, kind) {
     const p = this.p, sys = p.system;
     if (path === 'code.basis') {
-      const b = CODE_BASES[v]; if (b) { sys.guardHeight = Math.max(b.guardHeight, v === 'CUSTOM' ? sys.guardHeight : 0); sys.stairGuardHeight = Math.max(b.stairGuardHeight, sys.handrail.height); }
+      applyCodeBasis(p, v, this._prevBasis || 'IRC2021');
+      this._prevBasis = v;
       if (v === 'CUSTOM' && !p.code.custom) p.code.custom = { ...CODE_BASES.IRC2021, name: 'Custom / local amendments' };
     }
     if (path === 'system.material') {
@@ -87,6 +89,8 @@ export class Wizard {
     }
     if (path === 'system.finish') { if (v === 'galv') sys.color = 'galv'; if (v === 'brushed') sys.color = 'ss'; if (v === 'primer') sys.color = 'primer'; if (['powder', 'duplex'].includes(v) && ['galv', 'ss', 'primer'].includes(sys.color)) sys.color = 'black'; }
     if (path === 'system.fittingsMfr') sys.parts = {};
+    { const role = { 'system.post': 'post', 'system.top': 'top', 'system.bottom': 'bottom', 'system.infill': 'infill', 'system.gateFrame': 'gateFrame' }[path];
+      if (role) { sys.orient ||= {}; sys.orient[role] = 'std'; } }
     if (path === 'system.substrate') delete sys.parts.anchor;
     let m;
     if ((m = path.match(/^gates\.(\d+)\.where$/))) {
@@ -161,6 +165,14 @@ export class Wizard {
   secOptions(use, extra = []) {
     const mat = this.sys.material;
     return [...extra, ...this.lib.sections.filter((s) => s.uses.includes(use)).map((s) => [s.key, `${s.name}  ·  ${weightPerFt(s, mat).toFixed(2)} lb/ft`])];
+  }
+  /** Orientation toggle for a rectangular / flat / angle / channel member (#8). */
+  orientSeg(role, key) {
+    const sec = this.lib.sections.find((s) => s.key === key);
+    if (!isOrientable(sec)) return '';
+    const f = (v) => inch(v).replace(/"$/, '');
+    return fSeg(`system.orient.${role}`, 'Orientation', [['std', `${f(sec.a)}" face × ${f(sec.b)}" deep`], ['rot', `${f(sec.b)}" face × ${f(sec.a)}" deep`]],
+      { dflt: 'std', help: 'Face is what you see in elevation; depth is out of the railing plane. Drawing, plan and the bending screen follow it.' });
   }
   infoHTML() {
     const lines = this.app.layout?.info || [];
@@ -269,8 +281,8 @@ export class Wizard {
     const price = (k) => { const r = cmp?.find((x) => x.style === k); return r ? money(r.total) : ''; };
     const sys = this.sys, st = sys.style;
     let opts = '';
-    if (st === 'picket' || st === 'ornamental') opts += fSelect('system.infill', 'Picket', this.secOptions('picket')) + fRange('system.gap', 'Max clear between pickets', { min: 2.5, max: 4.375, step: 0.0625, fmt: inch, fmtKey: 'inch', help: 'Code: under 4" on level runs. Pickets are spaced evenly in every bay.' });
-    if (st === 'horizontal') opts += fSelect('system.infill', 'Horizontal bar', this.secOptions('hbar')) + fRange('system.gap', 'Max clear between bars', { min: 2.5, max: 4.375, step: 0.0625, fmt: inch, fmtKey: 'inch' });
+    if (st === 'picket' || st === 'ornamental') opts += fSelect('system.infill', 'Picket', this.secOptions('picket')) + this.orientSeg('infill', this.sys.infill) + fRange('system.gap', 'Max clear between pickets', { min: 2.5, max: 4.375, step: 0.0625, fmt: inch, fmtKey: 'inch', help: 'Code: under 4" on level runs. Pickets are spaced evenly in every bay.' });
+    if (st === 'horizontal') opts += fSelect('system.infill', 'Horizontal bar', this.secOptions('hbar')) + this.orientSeg('infill', this.sys.infill) + fRange('system.gap', 'Max clear between bars', { min: 2.5, max: 4.375, step: 0.0625, fmt: inch, fmtKey: 'inch' });
     if (st === 'cable') opts += fSelect('system.infill', 'Cable', this.secOptions('cable')) + fRange('system.cableSpacing', 'Cable spacing (clear)', { min: 2.5, max: 3.5, step: 0.125, fmt: inch, fmtKey: 'inch', help: 'Tensioned cable deflects; most makers want ~3" or less.' });
     if (st === 'ornamental') opts += `<div class="group" style="padding-bottom:4px"><h3>Ornamental details</h3>${fToggle('system.orn.collars', 'Collars top & bottom of each picket')}${fToggle('system.orn.finials', 'Finials on posts', { help: 'Posts run above the top rail.' })}</div>
       ${fSeg('system.orn.basketEvery', 'Basket every', [[0, 'None'], [2, '2nd'], [3, '3rd'], [4, '4th']], { num: true })}
@@ -292,13 +304,13 @@ export class Wizard {
         ${fLen('system.stairGuardHeight', 'Guard height (stairs)', { min: 30, max: 48, help: `Min ${inch(C.stairGuardHeight)}, vertical from nosings` })}</div></div>
       ${fr ? '<div class="info">Frameless glass has no posts or top rail — sizes come from the shoe maker.</div>' : `
       <div class="group"><h3>Posts</h3>
-        ${fSelect('system.post', 'Post section', this.secOptions('post'))}
+        ${fSelect('system.post', 'Post section', this.secOptions('post'))}${this.orientSeg('post', sys.post)}
         ${fRange('system.postSpacing', 'Max post spacing', { min: 36, max: 84, step: 1, fmt: (v) => ftIn(+v), fmtKey: 'ftin', help: 'Posts are spaced evenly between corners, ends, and gates.' })}
         ${fSeg('system.postTops', 'Post tops', [['under', 'Under a continuous top rail'], ['above', 'Above the rail, capped']])}</div>
       <div class="group"><h3>Rails</h3>
-        ${fSelect('system.top', 'Top rail', [...this.secOptions('rail'), ...this.secOptions('handrail').filter(([k]) => !this.lib.sections.find((s) => s.key === k)?.uses.includes('rail'))])}
-        ${['picket', 'ornamental', 'mesh', 'horizontal'].includes(sys.style) ? fSelect('system.bottom', 'Bottom rail', this.secOptions('rail', [['none', 'None']])) : ''}
-        ${fSelect('system.gateFrame', 'Gate frame', this.secOptions('frame'))}</div>`}
+        ${fSelect('system.top', 'Top rail', [...this.secOptions('rail'), ...this.secOptions('handrail').filter(([k]) => !this.lib.sections.find((s) => s.key === k)?.uses.includes('rail'))])}${this.orientSeg('top', sys.top)}
+        ${['picket', 'ornamental', 'mesh', 'horizontal'].includes(sys.style) ? fSelect('system.bottom', 'Bottom rail', this.secOptions('rail', [['none', 'None']])) + this.orientSeg('bottom', sys.bottom) : ''}
+        ${fSelect('system.gateFrame', 'Gate frame', this.secOptions('frame'))}${this.orientSeg('gateFrame', sys.gateFrame)}</div>`}
       <div class="group"><h3>Handrail</h3>
         ${fSeg('system.handrail.mode', 'Separate graspable handrail', [['none', 'None'], ['stairs', 'Stairs & ramps'], ['all', 'Everywhere']], { help: 'Wall handrails and post & rail runs always get one.' })}
         ${hr.mode !== 'none' || true ? `${fSelect('system.handrail.section', 'Handrail section', this.secOptions('handrail'))}
