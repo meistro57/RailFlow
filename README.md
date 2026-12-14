@@ -401,7 +401,7 @@ railflow/
 │   ├── main.js              boot + the recompute loop
 │   └── ui/                  wizard, estimate panel, libraries, proposal, icons (dialogs + form kit are FlowCore shims)
 ├── vendor/three/            Three.js r187 (MIT)
-├── vendor/flowcore/         FlowCore web part — shared with StairFlow / TrackFlow; synced, don't edit here
+├── vendor/flowcore/         FlowCore web part — shared with StairFlow; synced, don't edit here
 ├── fonts/                   Barlow (OFL)
 ├── docs/                    README art, PRIVATE_DATA.md (importing shop data)
 ├── templates/               shop-pack and steel-DB examples (placeholder values only)
