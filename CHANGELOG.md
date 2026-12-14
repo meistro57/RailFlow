@@ -9,6 +9,9 @@ Every change adds a line under **[Unreleased]** (Added / Changed / Fixed). At re
 
 ## [Unreleased]
 
+### Changed
+- RailFlow now runs on **FlowCore 0.1.0**, the shared base for the Flow apps (RailFlow, StairFlow, TrackFlow, RadiiFlow). The feet-inch helpers, dialogs, form kit, UI icons, `serve.py` and the Go shop server come from `vendor/flowcore/` and `tools/flowcore/`, so a fix there reaches every app. Nothing changes for estimators: same screens, same prices, same saved bids, same ports.
+
 ## [1.6.0] — 2026-12-03
 
 ### Added

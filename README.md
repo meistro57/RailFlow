@@ -397,19 +397,23 @@ railflow/
 │   ├── plan2d.js            SVG plan with dimension strings and gate swings
 │   ├── state.js             project model, defaults, undo / redo
 │   ├── storage.js           server API or browser storage, same interface
-│   ├── util.js              feet-inch parse / format, money, helpers
+│   ├── util.js              shim → FlowCore: feet-inch parse / format, money, helpers
 │   ├── main.js              boot + the recompute loop
-│   └── ui/                  wizard, estimate panel, libraries, proposal, dialogs, form kit, icons
+│   └── ui/                  wizard, estimate panel, libraries, proposal, icons (dialogs + form kit are FlowCore shims)
 ├── vendor/three/            Three.js r187 (MIT)
+├── vendor/flowcore/         FlowCore web part — shared with StairFlow / TrackFlow; synced, don't edit here
 ├── fonts/                   Barlow (OFL)
 ├── docs/                    README art, PRIVATE_DATA.md (importing shop data)
 ├── templates/               shop-pack and steel-DB examples (placeholder values only)
 ├── private/                 git-ignored — your shop's real data files
 ├── test/                    node:test suite (npm test)
-├── main.go / go.mod         optional shop server: app embedded, JSON file storage, LAN sharing
-├── serve.py                 static server (no Go needed)
+├── main.go / go.mod         optional shop server config (the server is FlowCore's flowserver)
+├── serve.py                 static server config (no Go needed; the server is FlowCore's flowserve.py)
+├── tools/flowcore/          FlowCore servers — synced, never served, don't edit here
 └── run.sh / run.bat         start whichever is available
 ```
+
+Shared plumbing — feet-inch helpers, dialogs, the form kit, the UI glyphs and both servers — comes from [FlowCore](https://github.com/meistro57/FlowCore), the base under all the Flow apps. Fix those in FlowCore and run its `sync.sh` into this repo; `test/flowcore.test.mjs` fails if the synced copy is edited here.
 
 No build step for the app. Edit a `.js` file and refresh — with `serve.py` or `railflow -dev`; a plain `railflow` build serves its embedded copy until you rebuild.
 
