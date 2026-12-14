@@ -99,10 +99,15 @@ run, apply style) in `Wizard.onAction` via `store.mutate`.
 
 ## Gotchas
 
-- **Only the app's own files are served.** Three separate allowlists must agree:
-  `APP_ROOTS` in `serve.py`, `appRoots` in `main.go`, and the `//go:embed` directive. A new
-  top-level asset directory needs all three edits, otherwise it 404s from the static server
-  and is absent from the built binary.
+- **FlowCore is synced in, not edited here.** `vendor/flowcore/` (util, dialogs, form kit,
+  UI glyphs) and `tools/flowcore/` (both servers) are copies from FlowCore's `sync.sh`.
+  `js/util.js`, `js/ui/dialogs.js` and `js/ui/forms.js` are one-line shims onto them, and
+  `icon()` in `js/ui/icons.js` is re-exported from FlowCore's glyphs. Fix shared code in
+  FlowCore and re-sync; `test/flowcore.test.mjs` checks the copy against its manifest.
+- **Only the app's own files are served.** Three separate allowlists must agree: `roots` in
+  `serve.py`, `Roots` in `main.go`, and the `//go:embed` directive. A new top-level asset
+  directory needs all three edits, otherwise it 404s from the static server and is absent
+  from the built binary. `tools/` is deliberately in none of them.
 - `index.html` carries an **import map** pinning `three` and `three/addons/` to
   `vendor/three/`. Import Three only through those bare specifiers.
 - Opening `index.html` from `file://` cannot work (module + import-map restrictions). Always
@@ -119,8 +124,8 @@ run, apply style) in `Wizard.onAction` via `store.mutate`.
   commit it, and don't hand-edit JSON while a server is running — writes are atomic with a
   single `.bak`.
 - Deletes are never hard: projects move to `data/deleted/<id>-<unix>.json`.
-- Two version strings exist: `package.json` `0.1.0` and `const version = "1.1.0"` in
-  `main.go` (that one is what `/api/health` reports).
+- The version lives in `js/version.js`, `package.json` and `const version` in `main.go`
+  (the one `/api/health` reports); `test/version.test.mjs` keeps them equal.
 - The server has no authentication, by design — it is for a trusted shop LAN. `-addr
   127.0.0.1:8090` confines it to one machine.
 
